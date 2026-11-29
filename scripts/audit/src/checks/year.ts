@@ -1,3 +1,4 @@
+import { splitChangeset } from '../info-txt.js';
 import type { AlbumLayout, Issue, OriginalYear, TrackInfo } from '../types.js';
 
 const FOLDER_YEAR = /^(\d{4})\s+/;
@@ -27,12 +28,28 @@ export function originalYearLookupId(layout: AlbumLayout, tracks: TrackInfo[]): 
   return consistent ? undefined : releaseId;
 }
 
-export function checkOriginalYear(layout: AlbumLayout, tracks: TrackInfo[], original?: OriginalYear): Issue[] {
+// The years the user kept against Discogs: "year kept: 2005 (original 2002)" lines in
+// info.txt's Changeset (noteYearKept() in repair/folder.ts).
+export function keptYears(infoTxt?: string): Set<string> {
+  const entries = infoTxt ? splitChangeset(infoTxt).entries : [];
+  return new Set(entries.flatMap((e) => e.match(/year kept: (\d{4})/)?.[1] ?? []));
+}
+
+export function checkOriginalYear(
+  layout: AlbumLayout,
+  tracks: TrackInfo[],
+  original?: OriginalYear,
+  infoTxt?: string,
+): Issue[] {
   if (!original?.year) return [];
   const inFolder = folderYear(layout.albumFolder);
   const inTags = [...new Set(tracks.map((t) => yearOf(t.tags.year)).filter((y): y is string => !!y))];
-  // A missing folder year is MISSING_YEAR_PREFIX's job; only flag years that are wrong.
-  const wrong = [...new Set([inFolder, ...inTags].filter((y): y is string => !!y && y !== original.year))];
+  // A missing folder year is MISSING_YEAR_PREFIX's job; only flag years that are wrong, and
+  // not one the user kept.
+  const kept = keptYears(infoTxt);
+  const wrong = [
+    ...new Set([inFolder, ...inTags].filter((y): y is string => !!y && y !== original.year && !kept.has(y))),
+  ];
   if (wrong.length === 0) return [];
 
   const source = original.masterId ? `master m${original.masterId}` : `release r${original.releaseId}`;

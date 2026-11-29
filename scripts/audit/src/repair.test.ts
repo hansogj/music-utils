@@ -163,8 +163,9 @@ describe('repairAlbum — Yezda Urfa: Discogs tags, then a year rename', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''], // MISSING_TAGS → [1] Tag from Discogs
       [/Release ID \[4376665\]/, ''], // use the suggested release
+      [/year differs from local folder.*\[Y\/n\]/, ''], // recorded 1976, released 1989
       [/Apply renames\?/, ''], // Enter applies them: 01 - Give'em → 01 - Give 'Em
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'r'], // recorded 1976, released 1989
+      [/Rename \[/, 'r'],
     ]);
 
     expect(await repairAlbum(audit, ctx())).toBe('next');
@@ -239,12 +240,13 @@ describe('repairAlbum — Yezda Urfa: Discogs tags, then a year rename', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
       [/Release ID \[4376665\]/, ''],
-      [/Apply renames\?/, ''],
       [
         /Discogs album name differs from local folder: "Sacred Baboon" → "Sacred Baboon - Live At The Fillmore" \[Y\/n\]/,
         '',
       ],
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, ''],
+      [/year differs from local folder.*\[Y\/n\]/, ''],
+      [/Apply renames\?/, ''],
+      [/Rename \[/, ''],
     ]);
     expect(await repairAlbum(audit, ctx())).toBe('next');
     done();
@@ -254,9 +256,12 @@ describe('repairAlbum — Yezda Urfa: Discogs tags, then a year rename', () => {
   });
 
   it.each([
-    ['takes the title and keeps the year (k)', '', 'k', '1976 Sacred Baboon - Live'],
-    ['keeps the title (n) and takes the year', 'n', '', '1989 Sacred Baboon'],
-  ])('asks title and year apart: %s', async (_case, titleAnswer, yearAnswer, folder) => {
+    ['takes the title, keeps the year', '', 'n', '', '1976 Sacred Baboon - Live', '1976'],
+    ['keeps the title, takes the year', 'n', '', '', '1989 Sacred Baboon', '1989'],
+    ['takes both, the old year as a bracket', '', '', 'l', '1989 Sacred Baboon - Live [live 1976]', '1989'],
+    ['takes both, then keeps the folder name', '', '', 'n', '1976 Sacred Baboon', '1989'],
+    ['keeps both, adds a bracket', 'n', 'n', 'c', '1976 Sacred Baboon [bootleg]', '1976'],
+  ])('asks title and year apart, then the name: %s', async (_case, titleAnswer, yearAnswer, summary, folder, date) => {
     const { fetchRelease } = await import('./discogs.js');
     vi.mocked(fetchRelease).mockResolvedValueOnce({ ...RELEASE, title: 'Sacred Baboon - Live' });
     const audit = await scan();
@@ -266,13 +271,67 @@ describe('repairAlbum — Yezda Urfa: Discogs tags, then a year rename', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
       [/Release ID \[4376665\]/, ''],
-      [/Apply renames\?/, ''],
       [/Discogs album name differs from local folder/, titleAnswer],
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, yearAnswer],
+      [/year differs from local folder: 1976 → 1989 \(original release\) \[Y\/n\]/, yearAnswer],
+      [/Apply renames\?/, ''],
+      [/Rename \[/, summary],
+      ...(summary === 'c' ? [[/Brackets:/, 'bootleg'] as [RegExp, string]] : []),
     ]);
     await repairAlbum(audit, ctx());
     done();
     expect(layout.albumFolder).toBe(folder);
+    const track1 = await readFake(path.join(layout.albumPath, "01 - Give 'Em Some Rawhide Chewies.mp3"));
+    // The tags follow the year answer; a year kept against Discogs is noted in info.txt.
+    expect(track1).toMatchObject({ DATE: date, ORIGINALDATE: date });
+    const info = await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8');
+    expect(info.includes('year kept: 1976 (original 1989)')).toBe(yearAnswer === 'n' || summary === 'n');
+  });
+
+  it('does not ask YEAR_NOT_ORIGINAL again after the year was answered (rename pending)', async () => {
+    const audit = await scan();
+    audit.discogsResults = [
+      { id: 4376665, title: 'Yezda Urfa - x', year: '1989', releaseUrl: 'https://www.discogs.com/release/4376665' },
+    ];
+    // The rescan before the folder rename still sees "1976 …" and raises the year issue.
+    const yearIssue = { severity: 'HIGH' as const, code: 'YEAR_NOT_ORIGINAL', message: 'Year 1976 is not 1989' };
+    const reaudit = async (l: AlbumLayout) => {
+      const fresh = await auditAlbum(l, { skipDiscogs: true });
+      return { ...fresh, issues: [...fresh.issues, yearIssue] };
+    };
+    const done = answer([
+      [/^ {2}Choice \[1\]/, ''],
+      [/Release ID \[4376665\]/, ''],
+      [/year differs from local folder/, ''],
+      [/Apply renames\?/, ''],
+      [/Rename \[/, ''],
+    ]);
+    expect(await repairAlbum(audit, { ...ctx(), reaudit })).toBe('next');
+    done();
+    expect(layout.albumFolder).toBe('1989 Sacred Baboon');
+  });
+
+  it('previews the folder name with the title taken (2002 Yokohama 2001)', async () => {
+    const { fetchRelease } = await import('./discogs.js');
+    vi.mocked(fetchRelease).mockResolvedValueOnce({ ...RELEASE, title: 'Sacred Baboon 1976' });
+    const audit = await scan();
+    audit.discogsResults = [
+      { id: 4376665, title: 'Yezda Urfa - x', year: '1989', releaseUrl: 'https://www.discogs.com/release/4376665' },
+    ];
+    const done = answer([
+      [/^ {2}Choice \[1\]/, ''],
+      [/Release ID \[4376665\]/, ''],
+      [/Discogs album name differs from local folder/, ''],
+      [/year differs from local folder/, ''],
+      [/Apply renames\?/, ''],
+      [/Rename \[Enter\/l\/r\/c\/n\/o\]/, ''],
+    ]);
+    await repairAlbum(audit, ctx());
+    done();
+    const out = output.join('\n');
+    expect(out).toMatch(/\[Enter\] no bracket +→ 1989 Sacred Baboon 1976\n/);
+    expect(out).toMatch(/l {2}live +→ 1989 Sacred Baboon 1976 \[live 1976\]/);
+    expect(out).toMatch(/n {2}keep +→ 1976 Sacred Baboon\n/);
+    expect(layout.albumFolder).toBe('1989 Sacred Baboon 1976');
   });
 
   it('[r] at the "not fixed" prompt shows the issues again', async () => {
@@ -446,8 +505,9 @@ describe('repairAlbum — start the album over', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''], // MISSING_TAGS → Discogs
       [/Release ID \[4376665\]/, ''],
+      [/year differs from local folder.*\[Y\/n\]/, ''], // no bracket
       [/Apply renames\?/, 'x'], // a typo declines: track 1's file name disagrees with its new title
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, ''], // no bracket
+      [/Rename \[/, ''],
       [/^ {2}Choice \[1\]/, 'o'], // at the track 1 mismatch: regret
       [/^ {2}Choice \[1\]/, 's'], // the mismatch, shown from the top again
       [/Brackets:/, ''], // first skip in the album: no bracket added
@@ -498,8 +558,9 @@ describe('repairAlbum — quit at any prompt', () => {
       [/Release ID \[4376665\]/, 'q'], // a stray q
       [/Quit repair\? \[Y\/n\]/, 'n'],
       [/Release ID \[4376665\]/, ''], // asked again
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, ''],
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'k'],
+      [/Rename \[/, ''],
     ]);
     expect(await repairAlbum(audit, ctx())).toBe('next');
     done();
@@ -523,8 +584,9 @@ describe('repairAlbum — quit at any prompt', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
       [/Release ID \[4376665\]/, ''],
+      [/year differs from local folder.*\[Y\/n\]/, ''],
       [/Apply renames\?/, 'n'], // leaves a name/tag mismatch
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, ''],
+      [/Rename \[/, ''],
       [/^ {2}Choice \[1\]/, 'q'], // at the mismatch
       [/Quit repair\? \[Y\/n\]/, ''],
     ]);
@@ -539,8 +601,9 @@ describe('repairAlbum — quit at any prompt', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
       [/Release ID \[4376665\]/, ''],
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, ''],
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'k'],
+      [/Rename \[/, ''],
     ]);
     expect(await repairAlbum(audit, ctx())).toBe('next');
     done();
@@ -579,8 +642,9 @@ describe('repairAlbum — choosing the exact Discogs release', () => {
       [/Brackets:/, ''], // first skip in the album: no bracket added
       [/^ {2}Choice \[1\]/, ''], // MISSING_RELEASE_ID: the only action, [1] Tag from Discogs release ID
       [/Release ID \[enter ID\]/, '[r1886376]'],
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'y'], // else track 1's file name disagrees with the Discogs title
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'k'],
+      [/Rename \[/, ''],
     ]);
 
     expect(await repairAlbum(audit, ctx())).toBe('next');
@@ -605,8 +669,9 @@ describe('repairAlbum — choosing the exact Discogs release', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, 'd'],
       [/Release ID \[enter ID\]/, '1886376'],
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'y'], // else track 1's file name disagrees with the Discogs title
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'k'],
+      [/Rename \[/, ''],
     ]);
 
     expect(await repairAlbum(audit, ctx())).toBe('next');
@@ -633,8 +698,9 @@ describe('repairAlbum — choosing the exact Discogs release', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, 'd'],
       [/Release ID \[1886376\]/, ''], // Enter keeps the tagged release, not the search hit
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'y'], // else track 1's file name disagrees with the Discogs title
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'k'],
+      [/Rename \[/, ''],
     ]);
 
     expect(await repairAlbum(audit, ctx())).toBe('next');
@@ -1175,7 +1241,8 @@ describe('repairAlbum — year change keeps the old year in a bracket, one answe
     const disc2 = await discLayout(2);
     const done = answer([
       [/^ {2}Choice \[1\]/, ''], // [1] Set DATE/ORIGINALDATE to 1992 and rename folder
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'l'],
+      [/year differs from local folder.*\[Y\/n\]/, ''],
+      [/Rename \[/, 'l'],
       [/^ {2}Choice \[1\]/, ''], // disc 2: no Old year question
     ]);
     expect(await repairAlbum(await yearAudit(disc1), ctx(false))).toBe('next');
@@ -1183,9 +1250,14 @@ describe('repairAlbum — year change keeps the old year in a bracket, one answe
     done();
 
     const out = output.join('\n');
-    expect(out).toMatch(/Discogs year differs from local folder: 1979 → 1992 \(original release\)/);
+    expect(asked.join('\n')).toMatch(
+      /Discogs year differs from local folder: 1979 → 1992 \(original release\) \[Y\/n\]/,
+    );
     expect(out).toMatch(/l {2}live +→ 1992 Tourmato \(Disc 1∕2\) \[FLAC\] \[live 1979\]/);
-    expect(out).toMatch(/Year: 1992, \[live 1979\] \(as for the other disc of this set\)/);
+    expect(out).toMatch(/Year: 1992 \(as for the other disc of this set\)/);
+    expect(out).toMatch(
+      /Folder name → 1992 Tourmato \(Disc 2∕2\) \[FLAC\] \[live 1979\] \(as for the other disc of this set\)/,
+    );
     expect(disc1.albumFolder).toBe('1992 Tourmato (Disc 1∕2) [FLAC] [live 1979]');
     expect(disc2.albumFolder).toBe('1992 Tourmato (Disc 2∕2) [FLAC] [live 1979]');
 
@@ -1209,7 +1281,8 @@ describe('repairAlbum — year change keeps the old year in a bracket, one answe
     const disc2 = await discLayout(2);
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
-      [/Year \[Enter/, 'c'],
+      [/year differs from local folder.*\[Y\/n\]/, ''],
+      [/Rename \[/, 'c'],
       [/ {4}Brackets: /, '[FLAC] [Philadelphia 1979]'], // "[FLAC]" was in the line; the user added to it
       [/^ {2}Choice \[1\]/, ''], // disc 2: same answer, no questions
     ]);
@@ -1217,7 +1290,7 @@ describe('repairAlbum — year change keeps the old year in a bracket, one answe
     await repairAlbum(await yearAudit(disc2), ctx(false));
     done();
     expect(prefills[asked.findIndex((q) => /Brackets: /.test(q))]).toBe('[FLAC]');
-    expect(output.join('\n')).toMatch(/c {2}custom text +→ edit "\[FLAC\]"/);
+    expect(output.join('\n')).toMatch(/c {2}custom bracket +→ edit "\[FLAC\]"/);
     expect(disc1.albumFolder).toBe('1992 Tourmato (Disc 1∕2) [FLAC] [Philadelphia 1979]');
     expect(disc2.albumFolder).toBe('1992 Tourmato (Disc 2∕2) [FLAC] [Philadelphia 1979]');
   });
@@ -1226,7 +1299,8 @@ describe('repairAlbum — year change keeps the old year in a bracket, one answe
     const disc1 = await discLayout(1);
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
-      [/Year \[Enter/, 'c'],
+      [/year differs from local folder.*\[Y\/n\]/, ''],
+      [/Rename \[/, 'c'],
       [/Brackets: /, 'live 1979'], // "[FLAC]" deleted, plain text typed
     ]);
     await repairAlbum(await yearAudit(disc1), ctx(false));
@@ -1249,8 +1323,9 @@ describe('repairAlbum — a Discogs rename onto a folder that is there already',
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
       [/Release ID \[4376665\]/, ''],
+      [/year differs from local folder.*\[Y\/n\]/, ''],
       [/Apply renames\?/, ''],
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'r'],
+      [/Rename \[/, 'r'],
       ...clash,
     ]);
     return done;
@@ -1371,8 +1446,9 @@ describe('repairAlbum — a bracket for the folder after a skip', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''], // MISSING_TAGS → Discogs
       [/Release ID \[4376665\]/, ''],
+      [/year differs from local folder.*\[Y\/n\]/, ''],
       [/Apply renames\?/, 'n'], // leaves a name/tag mismatch to skip
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'r'],
+      [/Rename \[/, 'r'],
       [/^ {2}Choice \[1\]/, 's'], // the mismatch
       [/Brackets:/, 'bootleg'],
       [/\[r\] Retry/, ''],
@@ -1649,8 +1725,9 @@ describe('repairAlbum — Discogs first', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''], // [1] Tag from Discogs release ID (suggested 4376665)
       [/Release ID \[4376665\]/, ''],
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'y'],
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'k'],
+      [/Rename \[/, ''],
     ]);
     expect(await repairAlbum(audit, first())).toBe('next');
     done();
@@ -1670,8 +1747,9 @@ describe('repairAlbum — Discogs first', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''], // [1] Enter a Discogs release ID
       [/Release ID/, '4376665'],
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'n'],
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'k'],
+      [/Rename \[/, ''],
       [/./, 'q'],
       [/Quit repair\? \[Y\/n\]/, ''],
     ]);
@@ -1796,8 +1874,9 @@ describe('repairAlbum — Discogs first', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
       [/Release ID \[4376665\]/, ''],
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'n'],
-      [/Year \[Enter\/l\/r\/c\/k\/o\]/, 'k'],
+      [/Rename \[/, ''],
       [/./, 'q'], // whatever is left
       [/Quit repair\? \[Y\/n\]/, ''],
     ]);
@@ -2003,7 +2082,8 @@ describe('repairAlbum — suites whose parts are tracks, or not', () => {
     answer([
       [/^ {2}Choice \[1\]/, '1'], // MISSING_TAGS: [1] Tag from Discogs release ID
       [/Release ID/, '1'],
-      // Renames, the year in the folder name, the issues left: no, then quit.
+      [/year differs from local folder/, ''], // asked before tagging
+      // Renames, the folder name, the issues left: no, then quit.
       ...Array.from({ length: 4 }, (): [RegExp, string] => [/./, 'q']),
     ]);
     await repairAlbum(audit, ctx());

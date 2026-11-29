@@ -193,26 +193,50 @@ describe('YEAR_NOT_ORIGINAL', () => {
     expect(await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf())).toEqual([]);
   });
 
-  it('only retags when the folder has no other year', async () => {
+  it('offers nothing when no year differs', async () => {
+    await album('1976 Sacred Baboon', ['01 - One.mp3']);
+    expect(await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf([], { originalYear: original }))).toEqual([]);
+  });
+
+  it("asks about the tags' year when the folder has none, and retags", async () => {
     await album('Sacred Baboon', ['01 - One.mp3']);
-    const actions = await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf([], { originalYear: original }));
-    expect(labels(actions)).toEqual(['Set DATE/ORIGINALDATE to 1976']);
-    await actions[0].run();
+    const tracks = [track('01 - One.mp3', { year: '1989' })];
+    const actions = await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf(tracks, { originalYear: original }));
+    expect(labels(actions)).toEqual(['Check the year against Discogs: 1989 → 1976 (original release)']);
+    answers('');
+    expect(await actions[0].run()).toBe('Set DATE/ORIGINALDATE to 1976');
     expect(written.get('01 - One.mp3')).toEqual({ DATE: '1976', ORIGINALDATE: '1976' });
   });
 
-  it('retags and renames the folder, asking about the old year', async () => {
+  it('retags and renames the folder: the year [Y/n], then the name with the old year as a bracket', async () => {
     await album('1989 Sacred Baboon', ['01 - One.mp3']);
-    const actions = await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf([], { originalYear: original }));
-    expect(labels(actions)).toEqual([
-      'Set DATE/ORIGINALDATE to 1976 and rename folder → "1976 Sacred Baboon"',
-      'Set DATE/ORIGINALDATE to 1976 (keep folder name)',
-    ]);
-    answers('r');
-    expect(await actions[0].run()).toBe(
+    const [action] = await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf([], { originalYear: original }));
+    answers('', 'r');
+    expect(await action.run()).toBe(
       'Set DATE/ORIGINALDATE to 1976 and rename folder → "1976 Sacred Baboon [rec. 1989]"',
     );
     expect(written.get('01 - One.mp3')).toEqual({ DATE: '1976', ORIGINALDATE: '1976' });
+  });
+
+  it('n to the year keeps it in tags and folder, noted in info.txt', async () => {
+    await album('1989 Sacred Baboon', ['01 - One.mp3']);
+    const [action] = await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf([], { originalYear: original }));
+    answers('n');
+    expect(await action.run()).toBe('Year 1989 kept');
+    expect(written.get('01 - One.mp3')).toEqual({ DATE: '1989', ORIGINALDATE: '1989' });
+    expect(layout.albumFolder).toBe('1989 Sacred Baboon');
+    expect(await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8')).toMatch(
+      /year kept: 1989 \(original 1976\)/,
+    );
+  });
+
+  it('n to the name: the tags get the year, the folder keeps its own (noted)', async () => {
+    await album('1989 Sacred Baboon', ['01 - One.mp3']);
+    const [action] = await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf([], { originalYear: original }));
+    answers('', 'n');
+    expect(await action.run()).toBe('Set DATE/ORIGINALDATE to 1976 (folder keeps 1989)');
+    expect(written.get('01 - One.mp3')).toEqual({ DATE: '1976', ORIGINALDATE: '1976' });
+    expect(await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8')).toMatch(/year kept: 1989/);
   });
 });
 
