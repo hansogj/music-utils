@@ -69,13 +69,6 @@ export function applyOldYear(folder: string, answer: OldYearAnswer | undefined):
   return answer.mode === 'append' ? withAuxBracket(folder, answer.text) : withAuxPart(folder, answer.aux);
 }
 
-// "[live 1978]" / "[FLAC] [live 1978]" / "no bracket", for the screen.
-export function describeOldYear(answer: OldYearAnswer | undefined): string {
-  if (!answer) return 'no bracket';
-  if (answer.mode === 'append') return `[${answer.text}]`;
-  return answer.aux ? `brackets ${answer.aux}` : 'no brackets';
-}
-
 // The disc folders of one set share an answer: same artist, same title without year and disc.
 export function albumSetKey(artist: string, folder: string): string {
   return `${artist.trim().toLowerCase()}|${albumBaseOfFolder(folder)}`;

@@ -28,11 +28,13 @@ import { interactive } from '../rate-limit.js';
 import { type AlbumAudit } from '../types.js';
 import {
   albumMetaFromLayout,
-  askFolderRename,
+  askNameChanges,
   askSetAux,
   chooseArtist,
   musicFilesIn,
+  noteYearKept,
   planFolderRename,
+  planNameChanges,
   splitArtistBrackets,
 } from './folder.js';
 import { ask, BackSignal } from './prompt.js';
@@ -285,6 +287,9 @@ function buildDiscogsAction(
           }
           const discTracks = slice.tracks;
           const artist = await chooseArtist(audit.layout, audit.tracks, release);
+          // Title, then year, asked before writing: the tags follow the year answer.
+          const changes = await askNameChanges(audit.layout, meta, release);
+          const tagYear = changes.keptYear ?? year;
           // Tags and info.txt get the folder's brackets too ("Dionysos [Canada]"): same-named
           // artists stay apart in a player, as they do in the folders.
           const fullArtist = `${artist}${splitArtistBrackets(audit.layout.artistName).brackets}`;
@@ -305,7 +310,7 @@ function buildDiscogsAction(
               ALBUM: album,
               TRACKNUMBER: `${no}/${total}`,
               DISCNUMBER: discNumber,
-              ...(year ? { DATE: year, ORIGINALDATE: year } : {}),
+              ...(tagYear ? { DATE: tagYear, ORIGINALDATE: tagYear } : {}),
               ...(title ? { TITLE: title } : {}),
               ...(genreValue ? { GENRE: genreValue } : {}),
               COMMENT: releaseUrl,
@@ -335,7 +340,8 @@ function buildDiscogsAction(
           await offerFileRenames(audit.layout.albumPath, files, tagged, 'Discogs titles');
 
           // ── ask about folder renames; they run after the album's other fixes ─
-          const plan = await askFolderRename(audit.layout, meta, release, artist);
+          if (changes.keptYear && release.year) await noteYearKept(audit.layout, changes.keptYear, release.year);
+          const plan = await planNameChanges(audit.layout, changes, artist, release.year);
           if (plan) {
             planFolderRename(audit.layout, plan);
             console.log(chalk.dim("  → folder rename runs after this album's other fixes"));

@@ -16,7 +16,6 @@ import {
   applyOldYear,
   auxPartOf,
   customAux,
-  describeOldYear,
   type OldYearAnswer,
   oldYearBracket,
   withAuxPart,
@@ -125,8 +124,7 @@ export async function askSetAux(layout: AlbumLayout, other: SiblingDisc): Promis
   const current = auxPartOf(pendingFolderRenames.get(layout)?.aux ?? layout.albumFolder);
   let theirs = auxPartOf(path.basename(other.albumPath));
   // The old-year bracket the other disc got is added to this one too, when its year changes.
-  const answer = oldYearAnswers.get(albumSetKey(layout.artistName, layout.albumFolder));
-  const oldYear = answer === 'keep' ? undefined : answer;
+  const oldYear = setOldYear(layout);
   if (oldYear?.mode === 'replace') return 'same';
   if (oldYear?.mode === 'append') {
     const text = oldYear.text.toLowerCase();
@@ -150,15 +148,37 @@ export async function askSetAux(layout: AlbumLayout, other: SiblingDisc): Promis
 
 // ── old year as an aux bracket ────────────────────────────────────────────────
 
-// One answer per album set for the whole run, so all discs of a set get the same bracket.
-// 'keep': the folder keeps its year.
-const oldYearAnswers = new Map<string, OldYearAnswer | undefined | 'keep'>();
+// What the rename summary decided: brackets for the new name, or 'keep' the folder name.
+export type SummaryAnswer = { oldYear?: OldYearAnswer } | 'keep';
+// The answers about the folder name vs Discogs, one per album set for the whole run, so all
+// discs of a set get the same title, year and bracket.
+interface NameAnswers {
+  title?: boolean;
+  year?: boolean;
+  summary?: SummaryAnswer;
+}
+const nameAnswers = new Map<string, NameAnswers>();
+const answersOf = (layout: AlbumLayout): NameAnswers => {
+  const key = albumSetKey(layout.artistName, layout.albumFolder);
+  let a = nameAnswers.get(key);
+  if (!a) nameAnswers.set(key, (a = {}));
+  return a;
+};
+// The old-year bracket the set got, if any.
+const setOldYear = (layout: AlbumLayout): OldYearAnswer | undefined => {
+  const summary = nameAnswers.get(albumSetKey(layout.artistName, layout.albumFolder))?.summary;
+  return summary === 'keep' ? undefined : summary?.oldYear;
+};
+// True when the year was asked about for this album's set this run (YEAR_NOT_ORIGINAL is then
+// answered: the rescan before the pending rename would raise it again).
+export const yearAnswered = (layout: AlbumLayout): boolean =>
+  nameAnswers.get(albumSetKey(layout.artistName, layout.albumFolder))?.year !== undefined;
 // The artist name chosen for an album set (its disc folders): asked once.
 const artistAnswers = new Map<string, string>();
 
 // Starts a run (and each test) without answers from an earlier one.
 export function resetRepairSession(): void {
-  oldYearAnswers.clear();
+  nameAnswers.clear();
   artistAnswers.clear();
 }
 
@@ -228,40 +248,84 @@ export async function chooseArtist(
   return chosen;
 }
 
-// Asks what to do with the old year when a folder's year changes; the folder name only.
-export async function askOldYearBracket(
-  layout: AlbumLayout,
-  oldYear: string,
-  newYear: string,
-): Promise<OldYearAnswer | undefined | 'keep'> {
-  const key = albumSetKey(layout.artistName, layout.albumFolder);
-  if (oldYearAnswers.has(key)) {
-    const kept = oldYearAnswers.get(key);
-    const said = kept === 'keep' ? `keep ${oldYear}` : `${newYear}, ${describeOldYear(kept)}`;
-    console.log(chalk.dim(`  Year: ${said} (as for the other disc of this set)`));
-    return kept;
+const yesNo = async (q: string) => (await ask(chalk.yellow(q))).trim().toLowerCase() !== 'n';
+
+// "Discogs album name differs …" [Y/n]; one answer per set.
+async function askTitleChange(layout: AlbumLayout, localTitle: string, newTitle: string): Promise<boolean> {
+  const a = answersOf(layout);
+  if (a.title !== undefined) {
+    console.log(chalk.dim(`  Title: ${a.title ? `"${newTitle}"` : 'kept'} (as for the other disc of this set)`));
+    return a.title;
   }
-  const renamed = withFolderYear(layout.albumFolder, newYear);
-  const current = auxPartOf(layout.albumFolder);
-  const preview = (choice: string) => applyOldYear(renamed, oldYearBracket(choice, oldYear));
-  console.log(`\n  Discogs year differs from local folder: ${oldYear} → ${newYear} (original release)`);
-  console.log(`    [Enter] change, no bracket  → ${preview('')}`);
-  console.log(`    l  live                     → ${preview('l')}`);
-  console.log(`    r  recorded                 → ${preview('r')}`);
-  console.log(`    c  custom text              → edit ${current ? `"${current}"` : 'a new bracket'}`);
-  console.log(`    k  keep ${oldYear}                → ${layout.albumFolder}`);
+  a.title = await yesNo(`\n  Discogs album name differs from local folder: "${localTitle}" → "${newTitle}" [Y/n] `);
+  return a.title;
+}
+
+// "Discogs year differs …" [Y/n]: the original (master) year. Tags and folder follow the
+// answer; one answer per set.
+export async function askYearChange(layout: AlbumLayout, oldYear: string, newYear: string): Promise<boolean> {
+  const a = answersOf(layout);
+  if (a.year !== undefined) {
+    console.log(chalk.dim(`  Year: ${a.year ? newYear : `${oldYear} kept`} (as for the other disc of this set)`));
+    return a.year;
+  }
+  a.year = await yesNo(`\n  Discogs year differs from local folder: ${oldYear} → ${newYear} (original release) [Y/n] `);
+  return a.year;
+}
+
+/**
+ * The folder name the title and year answers lead to (`target`), with the brackets to choose:
+ * when the year changes (`oldYear`), l/r keep the old one as a bracket; c edits the brackets;
+ * n keeps the folder name. One answer per set (each disc applies it to its own name).
+ */
+export async function askRenameSummary(layout: AlbumLayout, target: string, oldYear?: string): Promise<SummaryAnswer> {
+  const a = answersOf(layout);
+  if (a.summary !== undefined) {
+    const said = a.summary === 'keep' ? 'kept' : `→ ${applyOldYear(target, a.summary.oldYear)}`;
+    console.log(chalk.dim(`  Folder name ${said} (as for the other disc of this set)`));
+    return a.summary;
+  }
+  const current = layout.albumFolder;
+  const changed = target !== current;
+  const brackets = auxPartOf(target);
+  const preview = (choice: string) => applyOldYear(target, oldYear ? oldYearBracket(choice, oldYear) : undefined);
+  console.log(
+    changed ? '\n  Folder name differs from Discogs. Rename to:' : '\n  Folder name: keep it, or edit its brackets:',
+  );
+  const row = (key: string, what: string, to: string) => console.log(`    ${`${key} ${what}`.padEnd(22)}→ ${to}`);
+  row('[Enter]', changed ? 'no bracket' : 'keep', preview(''));
+  if (oldYear) {
+    row('l', ' live', preview('l'));
+    row('r', ' recorded', preview('r'));
+  }
+  row('c', ' custom bracket', `edit ${brackets ? `"${brackets}"` : 'a new bracket'}`);
+  if (changed) row('n', ' keep', current);
   console.log(`    o  start album over`);
-  const choice = (await ask('  Year [Enter/l/r/c/k/o]: ')).trim().toLowerCase();
-  // c: the folder's brackets as they are (or the old year), to edit; the result replaces them.
-  const answer: OldYearAnswer | undefined | 'keep' =
-    choice === 'k'
+  const keys = ['Enter', ...(oldYear ? ['l', 'r'] : []), 'c', ...(changed ? ['n'] : []), 'o'].join('/');
+  const choice = (await ask(`  Rename [${keys}]: `)).trim().toLowerCase();
+  const answer: SummaryAnswer =
+    choice === 'n' && changed
       ? 'keep'
       : choice === 'c'
-        ? { mode: 'replace', aux: customAux(await ask('    Brackets: ', current || `[${oldYear}]`)) }
-        : oldYearBracket(choice, oldYear);
-  oldYearAnswers.set(key, answer);
+        ? {
+            oldYear: {
+              mode: 'replace',
+              aux: customAux(await ask('    Brackets: ', brackets || (oldYear ? `[${oldYear}]` : ''))),
+            },
+          }
+        : oldYear && (choice === 'l' || choice === 'r')
+          ? { oldYear: oldYearBracket(choice, oldYear) }
+          : changed
+            ? {}
+            : 'keep';
+  a.summary = answer;
   return answer;
 }
+
+// A year the user kept against Discogs, noted in info.txt's Changeset: the year check
+// (checkOriginalYear()) leaves that year alone from then on.
+export const noteYearKept = (layout: AlbumLayout, kept: string, original: string) =>
+  noteChange(layout, `year kept: ${kept} (original ${original})`);
 
 // Renames the album folder and notes it in info.txt's changeset. A folder of that name
 // there already: asks (renameResolvingClash()), which may add a bracket or set one aside.
@@ -291,64 +355,77 @@ export async function noteChange(layout: AlbumLayout, change: string): Promise<v
 // Renaming mid-album would leave later fixes pointing at the old path.
 export const pendingFolderRenames = new WeakMap<AlbumLayout, FolderRenamePlan>();
 
-// After Discogs tagging, compare artist/album/year from the release against local
-// folder names and ask whether to rename. Returns the plan, or undefined if nothing to do.
-export async function askFolderRename(
+// What the title and year questions decided, asked before the tags are written: the tags
+// get `year` (the master's), else `keptYear` (the folder's, the user said no).
+export interface NameChanges {
+  asked: boolean; // the title or the year differed
+  album?: string;
+  year?: string;
+  keptYear?: string;
+}
+
+// Compares the release's title and (original) year with the album folder's and asks about
+// each, Q1 title then Q2 year. Nothing renames yet: planNameChanges() asks the summary.
+export async function askNameChanges(
   layout: AlbumLayout,
   meta: ReturnType<typeof albumMetaFromLayout>,
-  release: import('../discogs.js').ReleaseInfo,
-  // The artist chosen for folder and tags (chooseArtist()): the folder follows it unasked,
-  // or folder and tags would differ.
-  artist: string,
-): Promise<FolderRenamePlan | undefined> {
-  // The artist folder's own brackets ("Dionysos [Canada]") tell same-named artists apart:
-  // they are kept, and not compared (Discogs' "Dionysos (3)" comes without its number).
-  const { brackets: artistBrackets } = splitArtistBrackets(layout.artistName);
-  const newArtist = `${sanitizeFilename(artist)}${artistBrackets}`;
+  release: Pick<import('../discogs.js').ReleaseInfo, 'title' | 'year'>,
+): Promise<NameChanges> {
   // The folder gets the title as a folder name holds it ("Pirates Of The Caribbean - The Curse
   // Of The Black Pearl"); the ALBUM tag keeps Discogs' spelling.
   const discogsAlbum = release.title && sanitizeTitle(release.title);
-  const localYear = folderYear(layout.albumFolder);
-
-  // As ARTIST_FOLDER_MISMATCH compares (checks/artist.ts): punctuation counts, so "Kaada, Mike
-  // Patton" chosen for folder "Kaada & Mike Patton" renames it, and folder and tags agree; the
-  // folder-safe name is compared ("A / B" is folder "A - B" already: no rename).
-  const artistMismatch = !sameName(newArtist, layout.artistName);
   // The folder's title with its parentheses ("Transformation (The Speed of Love)"): only
   // the year, the disc part and the brackets are left out. Case and punctuation don't count.
   const localTitle = folderTitle(layout.albumFolder);
   const albumMismatch =
     discogsAlbum && normName(discogsAlbum) !== normName(localTitle) && normName(discogsAlbum) !== normName(meta.album);
   // Only correct an existing year prefix; a missing one is MISSING_YEAR_PREFIX's job.
+  const localYear = folderYear(layout.albumFolder);
   const yearMismatch = localYear && release.year && localYear !== release.year;
+  if (!albumMismatch && !yearMismatch) return { asked: false };
+  const title = albumMismatch && (await askTitleChange(layout, localTitle, discogsAlbum));
+  const year = yearMismatch ? await askYearChange(layout, localYear, release.year!) : undefined;
+  return {
+    asked: true,
+    ...(title ? { album: discogsAlbum } : {}),
+    ...(year ? { year: release.year } : {}),
+    ...(year === false ? { keptYear: localYear } : {}),
+  };
+}
 
+// After Discogs tagging: the artist folder follows the chosen artist unasked (or folder and
+// tags would differ); the album folder name from the answers goes through the summary.
+// Returns the plan, or undefined if nothing to do.
+export async function planNameChanges(
+  layout: AlbumLayout,
+  changes: NameChanges,
+  // The artist chosen for folder and tags (chooseArtist()).
+  artist: string,
+  originalYear?: string,
+): Promise<FolderRenamePlan | undefined> {
+  // The artist folder's own brackets ("Dionysos [Canada]") tell same-named artists apart:
+  // they are kept, and not compared (Discogs' "Dionysos (3)" comes without its number).
+  const { brackets: artistBrackets } = splitArtistBrackets(layout.artistName);
+  const newArtist = `${sanitizeFilename(artist)}${artistBrackets}`;
+  // As ARTIST_FOLDER_MISMATCH compares (checks/artist.ts): punctuation counts, so "Kaada, Mike
+  // Patton" chosen for folder "Kaada & Mike Patton" renames it, and folder and tags agree; the
+  // folder-safe name is compared ("A / B" is folder "A - B" already: no rename).
+  const artistMismatch = !sameName(newArtist, layout.artistName);
   const artistPlan = artistMismatch ? { artist: newArtist } : {};
   if (artistMismatch) console.log(chalk.dim(`  Artist folder: "${layout.artistName}"  →  "${newArtist}" (as chosen)`));
-  if (!albumMismatch && !yearMismatch) return artistMismatch ? artistPlan : undefined;
+  if (!changes.asked) return artistMismatch ? artistPlan : undefined;
 
-  // Title and year are two questions: either can change without the other.
-  const newTitle =
-    albumMismatch &&
-    (
-      await ask(
-        chalk.yellow(`\n  Discogs album name differs from local folder: "${localTitle}" → "${discogsAlbum}" [Y/n] `),
-      )
-    )
-      .trim()
-      .toLowerCase() !== 'n';
-  const yearAnswer = yearMismatch ? await askOldYearBracket(layout, localYear, release.year!) : 'keep';
-  const newYear = yearAnswer !== 'keep';
-  const oldYear = yearAnswer === 'keep' ? undefined : yearAnswer;
-  if (!newTitle && !newYear) {
+  const names = { ...(changes.album ? { album: changes.album } : {}), ...(changes.year ? { year: changes.year } : {}) };
+  const target = names.album || names.year ? plannedAlbumFolder(layout.albumFolder, names) : layout.albumFolder;
+  const oldYear = changes.year ? folderYear(layout.albumFolder) : undefined;
+  const summary = await askRenameSummary(layout, target, oldYear);
+  if (summary === 'keep' || (!names.album && !names.year && !summary.oldYear)) {
     console.log(chalk.dim('  Folder name kept.'));
+    // The tags have the original year, the folder keeps its own: noted, so it isn't asked again.
+    if (changes.year && oldYear && originalYear) await noteYearKept(layout, oldYear, originalYear);
     return artistMismatch ? artistPlan : undefined;
   }
-  return {
-    ...artistPlan,
-    ...(newTitle ? { album: discogsAlbum } : {}),
-    ...(newYear ? { year: release.year } : {}),
-    ...(oldYear ? { oldYear } : {}),
-  };
+  return { ...artistPlan, ...names, ...(summary.oldYear ? { oldYear: summary.oldYear } : {}) };
 }
 
 // The album folder name a plan leads to: disc part first, then the brackets it had,

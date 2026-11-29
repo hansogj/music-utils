@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  albumSetKey,
-  applyOldYear,
-  auxPartOf,
-  customAux,
-  describeOldYear,
-  oldYearBracket,
-  withAuxBracket,
-} from './year-bracket.js';
+import { albumSetKey, applyOldYear, auxPartOf, customAux, oldYearBracket, withAuxBracket } from './year-bracket.js';
 
 describe('oldYearBracket', () => {
   it('l → live, r → rec., lower case, added after the other brackets', () => {
@@ -48,13 +40,6 @@ describe('c: editing the folder’s brackets', () => {
       '1992 Tourmato (Disc 1∕2) [FLAC] [live 1979]',
     );
     expect(applyOldYear(folder, undefined)).toBe(folder);
-  });
-
-  it('describeOldYear', () => {
-    expect(describeOldYear(undefined)).toBe('no bracket');
-    expect(describeOldYear({ mode: 'append', text: 'live 1979' })).toBe('[live 1979]');
-    expect(describeOldYear({ mode: 'replace', aux: '[FLAC]' })).toBe('brackets [FLAC]');
-    expect(describeOldYear({ mode: 'replace', aux: '' })).toBe('no brackets');
   });
 });
 

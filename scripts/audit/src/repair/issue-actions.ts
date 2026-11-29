@@ -21,10 +21,12 @@ import { coverActions, coverFilesDifferActions, folderJpgActions } from './cover
 import { discogsActionFor, type RepairAction } from './discogs-action.js';
 import {
   albumMetaFromLayout,
-  askOldYearBracket,
+  askRenameSummary,
+  askYearChange,
   moveToArtist,
   musicFilesIn,
   noteChange,
+  noteYearKept,
   renameAlbumFolder,
 } from './folder.js';
 import { ask } from './prompt.js';
@@ -152,27 +154,39 @@ const yearNotOriginal: ActionsFor = async (_issue, audit) => {
   const year = audit.originalYear?.year;
   if (!year) return [];
   const files = await musicFilesIn(layout.albumPath);
-  const retag = async () => {
+  const folder = folderYear(layout.albumFolder);
+  const tagged = audit.tracks.map((t) => t.tags.year?.match(/\d{4}/)?.[0]).find((y) => y && y !== year);
+  // The year asked about: the folder's when it is wrong, else the tags'.
+  const local = folder && folder !== year ? folder : tagged;
+  if (!local) return [];
+  const retag = async (to: string) => {
     for (const { name, ext } of files) {
-      await writeTags(path.join(layout.albumPath, name), ext, { DATE: year, ORIGINALDATE: year });
-      console.log(chalk.green(`  ✓ ${name} → ${year}`));
+      await writeTags(path.join(layout.albumPath, name), ext, { DATE: to, ORIGINALDATE: to });
+      console.log(chalk.green(`  ✓ ${name} → ${to}`));
     }
   };
-  const local = folderYear(layout.albumFolder);
-  if (!local || local === year) return [{ label: `Set DATE/ORIGINALDATE to ${year}`, run: retag }];
-  const newName = withFolderYear(layout.albumFolder, year);
   return [
     {
-      label: `Set DATE/ORIGINALDATE to ${year} and rename folder → "${newName}"`,
+      label: `Check the year against Discogs: ${local} → ${year} (original release)`,
       run: async () => {
-        const oldYear = await askOldYearBracket(layout, local, year);
-        await retag();
-        if (oldYear === 'keep') return `Set DATE/ORIGINALDATE to ${year} (folder keeps ${local})`;
-        await renameAlbumFolder(layout, applyOldYear(newName, oldYear));
+        // The same questions as a Discogs rename: the year [Y/n], then the folder name.
+        if (!(await askYearChange(layout, local, year))) {
+          await retag(local);
+          await noteYearKept(layout, local, year);
+          return `Year ${local} kept`;
+        }
+        await retag(year);
+        if (!folder || folder === year) return `Set DATE/ORIGINALDATE to ${year}`;
+        const target = withFolderYear(layout.albumFolder, year);
+        const summary = await askRenameSummary(layout, target, folder);
+        if (summary === 'keep') {
+          await noteYearKept(layout, folder, year);
+          return `Set DATE/ORIGINALDATE to ${year} (folder keeps ${folder})`;
+        }
+        await renameAlbumFolder(layout, applyOldYear(target, summary.oldYear));
         return `Set DATE/ORIGINALDATE to ${year} and rename folder → "${layout.albumFolder}"`;
       },
     },
-    { label: `Set DATE/ORIGINALDATE to ${year} (keep folder name)`, run: retag },
   ];
 };
 

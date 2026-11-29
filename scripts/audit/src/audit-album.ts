@@ -134,7 +134,7 @@ export async function auditAlbum(layout: AlbumLayout, opts: AuditAlbumOptions = 
   if (lookupId && token) {
     try {
       originalYear = await fetchOriginalYear(lookupId, token);
-      issues.push(...checkOriginalYear(layout, tracks, originalYear));
+      issues.push(...checkOriginalYear(layout, tracks, originalYear, infoTxt));
     } catch {
       // Discogs rate-limit or network — silently skip per-album
     }

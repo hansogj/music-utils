@@ -16,6 +16,7 @@ import {
   pendingFolderRenames,
   planFolderRename,
   resetRepairSession,
+  yearAnswered,
 } from './repair/folder.js';
 import { repairActions } from './repair/issue-actions.js';
 import {
@@ -75,7 +76,11 @@ async function rescanAlbum(audit: AlbumAudit, reaudit: RepairAlbumContext['reaud
     audit.tracks = fresh.tracks;
     // An artist folder rename waiting to run last will give the folder the tags' name.
     const renaming = !!pendingFolderRenames.get(audit.layout)?.artist;
-    audit.issues = renaming ? fresh.issues.filter((i) => !i.code.startsWith('ARTIST_')) : fresh.issues;
+    // The year was answered this run (a Discogs rename waits to run last): not asked again.
+    const yearDone = yearAnswered(audit.layout);
+    audit.issues = fresh.issues.filter(
+      (i) => !(renaming && i.code.startsWith('ARTIST_')) && !(yearDone && i.code === 'YEAR_NOT_ORIGINAL'),
+    );
     if (fresh.originalYear) audit.originalYear = fresh.originalYear;
     return true;
   } catch (err) {

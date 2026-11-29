@@ -150,8 +150,9 @@ scripts/audit/src/
                         setPrompt() for tests, BackSignal (Esc → action menu), closeRl()
     release-picker.ts — pickRelease() (raw-mode list), parseReleaseRef(), yearLabel()
     folder.ts         — folderTitle(), albumMetaFromLayout(), splitArtistBrackets(),
-                        planFolderRename() / askFolderRename() / applyFolderRename() (pending
-                        rename, applied last), askSkipAux(), askSetAux(), askOldYearBracket(),
+                        planFolderRename() / applyFolderRename() (pending rename, applied last),
+                        askSkipAux(), askSetAux(), askNameChanges() / askYearChange() /
+                        askRenameSummary() / planNameChanges() / noteYearKept(),
                         chooseArtist(), renameAlbumFolder(), noteChange(), moveToArtist();
                         per-run answers reset by resetRepairSession()
     discogs-action.ts — RepairAction; discogsActionFor() / buildDiscogsAction() (release
@@ -251,7 +252,8 @@ scripts/audit/src/
                     the 81963c0/43bd432 writer); repair restores it from the comment URL
                     or info.txt, or retags from a chosen release
     year.ts       — YEAR_NOT_ORIGINAL (opt-in: --check-years or MUSIC_AUDIT_CHECK_YEARS=true
-                    in the shared .env; needs Discogs + DISCOGS_RELEASE_ID tag)
+                    in the shared .env; needs Discogs + DISCOGS_RELEASE_ID tag); skips years
+                    kept in info.txt (keptYears())
 ```
 
 ### Key behaviours
@@ -270,7 +272,7 @@ scripts/audit/src/
 - **Original year & title**: DATE, ORIGINALDATE, ALBUM and the folder's year/title always use the Discogs **master** (falling back to the release), never a reissue's year or title. Tracks are matched by numeric position when all positions are numeric, else by listing order (`numberTracklist()`, for vinyl `A1/B1`). `fetchOriginalYear()` results are cached on disk at `~/.cache/music-audit/original-years.json`
 - **info.txt**: written after Discogs tagging (rich: tracklist, personnel, durations, then `Discogs-Release:` / `Discogs-Master:` / `Disc:` lines); in repair mode only, silently created from existing tags if none exists. Never rewritten with the same text (a library mirror watches its mtime). Album and artist folder renames add a dated line to the Changeset section at the bottom (`renameAlbumFolder()` / `noteChange()` in repair/folder.ts)
 - **Bracket after a skip**: the first `[s]` in an album (issue menu or the Discogs-first step) asks `askSkipAux()` for the folder's brackets, pre-filled with the current ones (e.g. add `bootleg`); stored as `aux` in the pending folder rename (`planFolderRename()` merges it with a Discogs rename) and applied last
-- **Old year bracket**: every repair that changes a folder's year (Discogs folder rename, YEAR_NOT_ORIGINAL) asks `askOldYearBracket()` ("Discogs year differs…": Enter change, l/r/c brackets, `k` keep the folder's year → `'keep'`); a Discogs rename asks the title on its own first (`[Y/n]`), so title and year change apart; the answer is kept per album set for the run (`resetRepairSession()` at run start and in tests). The repair log records the final folder name
+- **Title, year, folder name**: a Discogs rename and YEAR_NOT_ORIGINAL ask the title (`askNameChanges()`, Discogs only) and the original year (`askYearChange()`) as `[Y/n]`, in Discogs tagging before the tags are written (DATE/ORIGINALDATE follow the year answer), then one summary (`askRenameSummary()`: the composed name, Enter / `l` `r` old-year bracket / `c` custom / `n` keep; `planNameChanges()`). Answers kept per album set for the run (`nameAnswers`, `resetRepairSession()`); a year kept against Discogs goes into info.txt's Changeset (`noteYearKept()`: "year kept: 2005 (original 2002)"), which `checkOriginalYear()` honours (`keptYears()`); `rescanAlbum()` drops YEAR_NOT_ORIGINAL once the year was answered (`yearAnswered()`). The repair log records the final folder name
 - **Suites** (Discogs index entries; `flattenTracklist()` / `fitTracklist()` in discogs-item-lookup/format): parts with track numbers of their own (Dice r11456763: "War" a)–d) on tracks 1–4) are tracks of their own, titled "War; a) Ouverture" (`suite`/`part` fields; info.txt lists them under a " War" heading); lettered parts ("1-5.a", "B2a") make one track. When that count doesn't match the files, the other reading (all split / all joined) is used if it fits: `fitsFolder()` in discogs.ts for search scoring, `pickMasterVersion()` and Discogs tagging (`ReleaseInfo.rawTracklist`); rip re-reads with `lookupRelease({ trackCount })` after ripping
 - **Split disc folders**: Discogs tagging uses only the folder's disc (see disc-split.ts); a master entered for a disc folder resolves to a CD version with that many discs (`pickMasterVersion()`); suites (index entries with sub-tracks) follow `flattenTracklist()` / `fitTracklist()` (below)
 - **File renames**: after Discogs tagging, preview + apply renames to `NN - Title.ext`, also in a `(Disc n∕m)` folder (`dDtNN - Title.ext` only when one folder holds the files of several discs) to prevent NAME_TAG_MISMATCH on next audit run

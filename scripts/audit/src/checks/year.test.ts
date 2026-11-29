@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AlbumLayout, OriginalYear, TrackInfo, TrackTags } from '../types.js';
-import { checkOriginalYear, folderYear, originalYearLookupId, withFolderYear } from './year.js';
+import { checkOriginalYear, folderYear, keptYears, originalYearLookupId, withFolderYear } from './year.js';
 
 function layout(albumFolder = '1989 In Rock'): AlbumLayout {
   return { letterDir: 'D', artistName: 'Deep Purple', albumFolder, albumPath: `/music/D/Deep Purple/${albumFolder}` };
@@ -57,6 +57,16 @@ describe('checkOriginalYear', () => {
 
   it('returns nothing when years already match the original', () => {
     expect(checkOriginalYear(layout('1970 In Rock'), [track({ year: '1970' })], reissue)).toEqual([]);
+  });
+
+  it('leaves a year the user kept alone (info.txt Changeset), not another wrong one', () => {
+    const info =
+      'Notes\n\n===============Changeset==============\n[2026-11-29 10:00]: year kept: 1989 (original 1970)\n';
+    expect(keptYears(info)).toEqual(new Set(['1989']));
+    expect(checkOriginalYear(layout('1989 In Rock'), [track({ year: '1989' })], reissue, info)).toEqual([]);
+    const [issue] = checkOriginalYear(layout('1989 In Rock'), [track({ year: '1995' })], reissue, info);
+    expect(issue.message).toMatch(/^Year 1995 is not/);
+    expect(keptYears()).toEqual(new Set());
   });
 
   it('leaves a missing folder year to MISSING_YEAR_PREFIX', () => {
