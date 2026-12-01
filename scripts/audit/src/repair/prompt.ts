@@ -112,6 +112,13 @@ export class SetAsideSignal extends PromptSignal {
   }
 }
 
+// [i] Skip and ignore: the album gets the .ignore-music-audit marker and is left (repairAlbum()).
+export class IgnoreSignal extends PromptSignal {
+  constructor() {
+    super('album ignored');
+  }
+}
+
 let restartable = false;
 
 // On while an album is being repaired: then "o" restarts it and "q" / Ctrl+C quit.

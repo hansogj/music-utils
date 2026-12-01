@@ -12,9 +12,9 @@ import { LiveProgress } from './progress.js';
 import { AuditStream, runRepair } from './repair.js';
 import { printReport } from './report.js';
 import { serveReport } from './server.js';
-import type { AlbumAudit, AlbumLayout, AuditReport, Severity } from './types.js';
+import type { AlbumAudit, AlbumLayout, AuditReport, Severity, SkippedFolder } from './types.js';
 import { auditVersion } from './version.js';
-import { walkLibrary } from './walk.js';
+import { IGNORE_MARKER, walkLibrary } from './walk.js';
 
 // ---------------------------------------------------------------------------
 // CLI arg parsing
@@ -50,10 +50,11 @@ function auditLogPath(suffix: string): string {
 // Summary
 // ---------------------------------------------------------------------------
 
-function buildSummary(audits: AlbumAudit[]) {
+function buildSummary(audits: AlbumAudit[], skipped: SkippedFolder[]): AuditReport['summary'] {
   const count = (sev: Severity) => audits.reduce((n, a) => n + a.issues.filter((i) => i.severity === sev).length, 0);
   return {
     albumsScanned: audits.length,
+    foldersSkipped: skipped.length,
     tracksScanned: audits.reduce((n, a) => n + a.tracks.length, 0),
     albumsWithIssues: audits.filter((a) => a.issues.length > 0).length,
     issuesBySeverity: { SEVERE: count('SEVERE'), HIGH: count('HIGH'), MODERATE: count('MODERATE') },
@@ -128,6 +129,10 @@ Options:
   --log[=<path>]      Append structured JSON Lines audit log (default: ~/.local/share/music-audit/YYYY.MM.dd.HH.mm-audit.log)
 
 Report mode (no --repair/--retag) only reads; it never writes to the library.
+
+A folder holding a file named ${IGNORE_MARKER} is skipped in every mode, with everything
+below it (also when --root is inside it); the file's first line is the reason the report
+shows. Repair's [i] Skip and ignore writes one. Delete it to audit the folder again.
   --help, -h          Show this help
   --version, -v       Show the version: the commit this checkout runs, its branch and date
 
@@ -183,10 +188,20 @@ Examples:
   const repairOpts = { ...auditOpts, searchUntagged: true, tidyCovers: true };
   await logger?.logSession(mode, root);
 
-  const layouts = await walkLibrary(root);
+  const { layouts, skipped } = await walkLibrary(root);
+  for (const s of skipped) await logger?.logSkipped(s);
+  const skippedNote = skipped.length > 0 ? `, ${skipped.length} folder(s) skipped (${IGNORE_MARKER})` : '';
+
+  // --root inside a marked folder: nothing to do (JSON output still gets its report).
+  const rootSkipped = skipped.find((s) => !path.relative(s.path, root).startsWith('..'));
+  if (rootSkipped && !jsonOutput) {
+    process.stderr.write(`skipped: ${rootSkipped.path}: ${rootSkipped.reason || `(${IGNORE_MARKER})`}\n`);
+    await logger?.logSummary(buildSummary([], skipped));
+    return;
+  }
 
   if (repairMode) {
-    process.stderr.write(`Found ${layouts.length} album(s) — scanning in background.\n`);
+    process.stderr.write(`Found ${layouts.length} album(s)${skippedNote} — scanning in background.\n`);
     // Stream mode: scan in background while user interacts with found albums.
     const stream = new AuditStream(layouts.length);
     const allAudits: AlbumAudit[] = [];
@@ -208,7 +223,7 @@ Examples:
     await runRepair(stream, token, { retag: retagMode, auto: autoMode, reaudit });
     await scanTask; // ensure scan finishes (may already be done)
 
-    const summary = buildSummary(allAudits);
+    const summary = buildSummary(allAudits, skipped);
     await logger?.logSummary(summary);
   } else {
     const total = layouts.length;
@@ -221,15 +236,16 @@ Examples:
     }
     live.stop();
     const issues = audits.reduce((s, a) => s + a.issues.length, 0);
-    process.stderr.write(`  ✓  ${total} album(s) scanned — ${issues} issue(s) found\n`);
+    process.stderr.write(`  ✓  ${total} album(s) scanned${skippedNote} — ${issues} issue(s) found\n`);
 
-    const summary = buildSummary(audits);
+    const summary = buildSummary(audits, skipped);
     await logger?.logSummary(summary);
 
     const report: AuditReport = {
       root,
       date: new Date().toISOString().slice(0, 10),
       audits,
+      skipped,
       summary,
     };
 

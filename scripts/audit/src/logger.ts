@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import type { AlbumAudit, Issue, Severity } from './types.js';
+import type { AlbumAudit, AuditReport, Issue, SkippedFolder } from './types.js';
 
 export type RunMode = 'audit' | 'repair' | 'retag';
 
@@ -22,16 +22,19 @@ interface AlbumEvent {
   issues: Pick<Issue, 'severity' | 'code' | 'message' | 'file'>[];
 }
 
-interface SummaryEvent {
-  type: 'summary';
+// A folder with the .ignore-music-audit marker: not audited.
+interface SkippedEvent extends Omit<SkippedFolder, 'skipped'> {
+  type: 'skipped';
   ts: string;
-  albumsScanned: number;
-  tracksScanned: number;
-  albumsWithIssues: number;
-  issuesBySeverity: Record<Severity, number>;
 }
 
-type LogEvent = SessionEvent | AlbumEvent | SummaryEvent;
+interface SummaryEvent extends Summary {
+  type: 'summary';
+  ts: string;
+}
+
+type Summary = AuditReport['summary'];
+type LogEvent = SessionEvent | AlbumEvent | SkippedEvent | SummaryEvent;
 
 export class AuditLogger {
   constructor(private readonly logPath: string) {}
@@ -52,12 +55,11 @@ export class AuditLogger {
     });
   }
 
-  async logSummary(summary: {
-    albumsScanned: number;
-    tracksScanned: number;
-    albumsWithIssues: number;
-    issuesBySeverity: Record<Severity, number>;
-  }): Promise<void> {
+  async logSkipped({ path, reason }: SkippedFolder): Promise<void> {
+    await this.append({ type: 'skipped', ts: now(), path, reason });
+  }
+
+  async logSummary(summary: Summary): Promise<void> {
     await this.append({ type: 'summary', ts: now(), ...summary });
   }
 

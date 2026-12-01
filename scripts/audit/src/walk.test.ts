@@ -7,7 +7,7 @@ vi.mock('node:fs/promises');
 
 import * as fsPromises from 'node:fs/promises';
 
-import { albumLocation, listMusicFiles, walkLibrary } from './walk.js';
+import { albumLocation, IGNORE_MARKER, ignoredByHand, listMusicFiles, walkLibrary, writeIgnoreMarker } from './walk.js';
 
 const mockReaddir = vi.mocked(fsPromises.readdir) as unknown as ReturnType<typeof vi.fn>;
 
@@ -48,7 +48,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/root');
+    const { layouts } = await walkLibrary('/root');
     expect(layouts).toHaveLength(1);
     expect(layouts[0].letterDir).toBe('B');
     expect(layouts[0].artistName).toBe('Beck');
@@ -67,7 +67,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/root');
+    const { layouts } = await walkLibrary('/root');
     expect(layouts).toHaveLength(2);
     expect(layouts.every((l) => l.letterDir === undefined)).toBe(true);
     expect(layouts.map((l) => l.artistName).sort()).toEqual(['Beatles', 'Beck']);
@@ -83,7 +83,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/Music/McCoy Tyner');
+    const { layouts } = await walkLibrary('/Music/McCoy Tyner');
     expect(layouts).toHaveLength(2);
     expect(layouts.every((l) => l.artistName === 'McCoy Tyner')).toBe(true);
     expect(layouts.map((l) => l.albumFolder).sort()).toEqual(['1972 Sahara', '2004 Illuminations']);
@@ -97,7 +97,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/library/B/Beck/1969 Album');
+    const { layouts } = await walkLibrary('/library/B/Beck/1969 Album');
     expect(layouts).toHaveLength(1);
     expect(layouts[0].artistName).toBe('Beck');
     expect(layouts[0].albumFolder).toBe('1969 Album');
@@ -114,7 +114,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/root');
+    const { layouts } = await walkLibrary('/root');
     const artistNames = layouts.map((l) => l.artistName);
     expect(artistNames).not.toContain('.trash');
   });
@@ -130,7 +130,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/root');
+    const { layouts } = await walkLibrary('/root');
     expect(layouts).toHaveLength(1);
     expect(layouts[0].artistName).toBe('Artist1');
   });
@@ -149,7 +149,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/root');
+    const { layouts } = await walkLibrary('/root');
     expect(layouts.map(albumLocation)).toEqual([
       'Argentina/Agnus/1980 Pinturas y Expresiones',
       'USA/Yezda Urfa/1975 Boris',
@@ -167,7 +167,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/root');
+    const { layouts } = await walkLibrary('/root');
     expect(layouts).toHaveLength(1);
     expect(layouts[0]).toMatchObject({ artistName: 'Beck', albumFolder: '1999 Midnite Vultures' });
     expect(layouts[0].groupDir).toBeUndefined();
@@ -181,7 +181,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/lib/B/Beck');
+    const { layouts } = await walkLibrary('/lib/B/Beck');
     expect(layouts).toEqual([
       {
         letterDir: 'B',
@@ -201,7 +201,7 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/music/Argentina');
+    const { layouts } = await walkLibrary('/music/Argentina');
     expect(layouts.map(albumLocation)).toEqual(['Agnus/1980 Pinturas']);
     expect(layouts[0].groupDir).toBeUndefined();
   });
@@ -219,14 +219,126 @@ describe('walkLibrary', () => {
       return Promise.resolve([]);
     });
 
-    const layouts = await walkLibrary('/root');
+    const { layouts } = await walkLibrary('/root');
     expect(layouts.map(albumLocation)).toEqual(['Beck/1996 Odelay', 'Norge/Popol Vuh/1973 Quiche Maya']);
   });
 
   it('returns empty array when library is empty', async () => {
     mockReaddir.mockResolvedValue([]);
-    const layouts = await walkLibrary('/root');
+    const { layouts } = await walkLibrary('/root');
     expect(layouts).toHaveLength(0);
+  });
+});
+
+describe('walkLibrary with the .ignore-music-audit marker', () => {
+  const mockReadFile = vi.mocked(fsPromises.readFile) as unknown as ReturnType<typeof vi.fn>;
+
+  // A tree of folders: path → entries; `markers` holds each marked folder's file text.
+  function tree(dirs: Record<string, Dirent[]>, markers: Record<string, string> = {}) {
+    mockReaddir.mockImplementation((p: string) => Promise.resolve(dirs[String(p)] ?? []));
+    mockReadFile.mockImplementation((p: string) => {
+      const text = markers[String(p).replace(`/${IGNORE_MARKER}`, '')];
+      return text !== undefined ? Promise.resolve(text) : Promise.reject(new Error('ENOENT'));
+    });
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  const marker = () => file(IGNORE_MARKER);
+
+  it('skips a marked album, with the first line of the marker as the reason; its siblings are walked', async () => {
+    tree(
+      {
+        '/root': [dir('Beck')],
+        '/root/Beck': [dir('1994 Mellow Gold'), dir('1996 Odelay'), dir('1999 Midnite Vultures')],
+        '/root/Beck/1994 Mellow Gold': [file('01.flac')],
+        '/root/Beck/1996 Odelay': [file('01.mp3'), marker()],
+        '/root/Beck/1999 Midnite Vultures': [file('01.flac')],
+      },
+      { '/root/Beck/1996 Odelay': 'beet-builder: covered by smiley /x/Beck/1996 Odelay\nmore text\n' },
+    );
+    const { layouts, skipped } = await walkLibrary('/root');
+    expect(layouts.map((l) => l.albumFolder)).toEqual(['1994 Mellow Gold', '1999 Midnite Vultures']);
+    expect(skipped).toEqual([
+      { path: '/root/Beck/1996 Odelay', skipped: true, reason: 'beet-builder: covered by smiley /x/Beck/1996 Odelay' },
+    ]);
+  });
+
+  it('skips every album of a marked artist or letter folder, without entering it', async () => {
+    tree(
+      {
+        '/root': [dir('B'), dir('C')],
+        '/root/B': [dir('Beck'), marker()],
+        '/root/C': [dir('Can')],
+        '/root/C/Can': [dir('1971 Tago Mago'), dir('1972 Ege Bamyasi')],
+        '/root/C/Can/1971 Tago Mago': [file('01.flac')],
+        '/root/C/Can/1972 Ege Bamyasi': [file('01.flac'), marker()],
+      },
+      { '/root/B': '', '/root/C/Can/1972 Ege Bamyasi': '\n' },
+    );
+    const { layouts, skipped } = await walkLibrary('/root');
+    expect(layouts.map(albumLocation)).toEqual(['C/Can/1971 Tago Mago']);
+    expect(skipped.map((s) => [s.path, s.reason])).toEqual([
+      ['/root/B', ''],
+      ['/root/C/Can/1972 Ege Bamyasi', ''],
+    ]);
+    expect(mockReaddir).not.toHaveBeenCalledWith('/root/B/Beck', expect.anything());
+  });
+
+  it('skips a marked disc folder of a set', async () => {
+    tree(
+      {
+        '/root/Can': [dir('1974 Limited Edition (Disc 1∕2)'), dir('1974 Limited Edition (Disc 2∕2)')],
+        '/root/Can/1974 Limited Edition (Disc 1∕2)': [file('01.flac')],
+        '/root/Can/1974 Limited Edition (Disc 2∕2)': [file('01.flac'), marker()],
+      },
+      { '/root/Can/1974 Limited Edition (Disc 2∕2)': 'kept apart' },
+    );
+    const { layouts, skipped } = await walkLibrary('/root/Can');
+    expect(layouts.map((l) => l.albumFolder)).toEqual(['1974 Limited Edition (Disc 1∕2)']);
+    expect(skipped.map((s) => s.reason)).toEqual(['kept apart']);
+  });
+
+  it('keeps an artist folder with loose tracks next to a marked album an artist folder', async () => {
+    tree(
+      {
+        '/root': [dir('Beck')],
+        '/root/Beck': [file('stray.mp3'), dir('1996 Odelay')],
+        '/root/Beck/1996 Odelay': [file('01.mp3'), marker()],
+      },
+      { '/root/Beck/1996 Odelay': 'x' },
+    );
+    const { layouts, skipped } = await walkLibrary('/root');
+    expect(layouts).toEqual([]);
+    expect(skipped).toHaveLength(1);
+  });
+
+  it('skips everything when --root is marked', async () => {
+    tree({ '/root/Beck/1996 Odelay': [file('01.mp3'), marker()] }, { '/root/Beck/1996 Odelay': 'mine' });
+    const { layouts, skipped } = await walkLibrary('/root/Beck/1996 Odelay');
+    expect(layouts).toEqual([]);
+    expect(skipped).toEqual([{ path: '/root/Beck/1996 Odelay', skipped: true, reason: 'mine' }]);
+  });
+
+  it('skips everything when a folder above --root is marked, without walking --root', async () => {
+    tree({ '/root/Beck/1996 Odelay': [file('01.mp3')] }, { '/root/Beck': 'whole artist' });
+    const { layouts, skipped } = await walkLibrary('/root/Beck/1996 Odelay');
+    expect(layouts).toEqual([]);
+    expect(skipped).toEqual([{ path: '/root/Beck', skipped: true, reason: 'whole artist' }]);
+    expect(mockReaddir).not.toHaveBeenCalled();
+  });
+});
+
+describe('writeIgnoreMarker', () => {
+  it('writes the reason as the first line of the marker', async () => {
+    vi.resetAllMocks();
+    await writeIgnoreMarker('/root/Beck/1996 Odelay', ignoredByHand(new Date('2026-12-01T12:00:00Z')));
+    expect(fsPromises.writeFile).toHaveBeenCalledWith(
+      `/root/Beck/1996 Odelay/${IGNORE_MARKER}`,
+      'music-audit: ignored by hand 2026-12-01\n',
+    );
   });
 });
 

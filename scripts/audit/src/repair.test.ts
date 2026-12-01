@@ -227,7 +227,9 @@ describe('repairAlbum — Yezda Urfa: Discogs tags, then a year rename', () => {
     expect(output.join('\n')).toMatch(/2 issue\(s\) not fixed/);
     expect(events.map((e) => e.result)).toEqual(['skipped', 'skipped']);
     // One prompt to go on: no "[Enter] Next album   [q] Quit" after it.
-    expect(asked.at(-1)).toBe('  [Enter] Next album   [r] Retry   [o] Start album over   [q] Quit: ');
+    expect(asked.at(-1)).toBe(
+      '  [Enter] Next album   [r] Retry   [i] Skip and ignore   [o] Start album over   [q] Quit: ',
+    );
   });
 
   it('names the folder without ":" or trailing dots; the ALBUM tag keeps Discogs’ title', async () => {
@@ -473,6 +475,61 @@ describe('repairAlbum — the issue menu', () => {
       ['SOMETHING_ELSE', 'none', 'no-action'],
       ['NAME_TAG_MISMATCH', 'skipped', 'skipped'],
     ]);
+  });
+});
+
+describe('repairAlbum — [i] Skip and ignore', () => {
+  const markerText = () => fs.readFile(path.join(layout.albumPath, '.ignore-music-audit'), 'utf8');
+  const ignored = ['IGNORE', 'ignored album', 'skipped'];
+
+  it('in the issue menu: writes the marker and ends the album', async () => {
+    const audit = await scan();
+    const done = answer([[/^ {2}Choice \[1\]/, 'i']]);
+    expect(await repairAlbum(audit, ctx())).toBe('next');
+    done();
+    expect(output.join('\n')).toMatch(/\[s\] Skip {3}\[i\] Skip and ignore album/);
+    expect(await markerText()).toMatch(/^music-audit: ignored by hand \d{4}-\d{2}-\d{2}\n$/);
+    expect(events.map((e) => [e.issue, e.action, e.result])).toEqual([ignored]);
+  });
+
+  it('in the Discogs-first menu', async () => {
+    const audit = await scan();
+    const done = answer([[/^ {2}Choice \[1\]/, 'i']]);
+    expect(await repairAlbum(audit, { ...ctx(), discogsFirst: true })).toBe('next');
+    done();
+    expect(output.join('\n')).toMatch(/\[s\] Skip album {3}\[i\] Skip and ignore/);
+    expect(await markerText()).toMatch(/^music-audit: ignored by hand/);
+    expect(events.map((e) => [e.issue, e.action, e.result])).toEqual([ignored]);
+  });
+
+  it('at the end of the album: drops the pending folder rename', async () => {
+    const audit = await scan();
+    const done = answer([
+      [/^ {2}Choice \[1\]/, 's'], // MISSING_TAGS
+      [/Brackets:/, 'bootleg'], // a folder rename, pending
+      [/^ {2}Choice \[1\]/, 's'], // NAME_TAG_MISMATCH
+      [/\[i\] Skip and ignore/, 'i'],
+    ]);
+    expect(await repairAlbum(audit, ctx())).toBe('next');
+    done();
+    expect(layout.albumFolder).toBe('1976 Sacred Baboon');
+    await expect(fs.access(path.join(root, 'Y', 'Yezda Urfa', '1976 Sacred Baboon [bootleg]'))).rejects.toThrow();
+    expect(await markerText()).toMatch(/^music-audit: ignored by hand/);
+    expect(events.map((e) => e.issue)).toEqual(['MISSING_TAGS', 'NAME_TAG_MISMATCH', 'IGNORE']);
+  });
+
+  it('logs a failed write', async () => {
+    const audit = await scan();
+    await fs.chmod(layout.albumPath, 0o555); // the marker can't be written
+    const done = answer([[/^ {2}Choice \[1\]/, 'i']]);
+    try {
+      expect(await repairAlbum(audit, ctx(false))).toBe('next');
+    } finally {
+      await fs.chmod(layout.albumPath, 0o755);
+    }
+    done();
+    expect(output.join('\n')).toMatch(/Permission denied/);
+    expect(events.map((e) => [e.issue, e.result])).toEqual([['IGNORE', 'failed']]);
   });
 });
 

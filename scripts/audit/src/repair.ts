@@ -23,6 +23,7 @@ import {
   ask,
   BackSignal,
   closeRl,
+  IgnoreSignal,
   PromptSignal,
   QuitSignal,
   RestartSignal,
@@ -33,7 +34,7 @@ import {
 import { AuditStream, type RepairEvent, type ScanProgress } from './repair/stream.js';
 import { tagFromPaste } from './repair/tagging.js';
 import { type AlbumAudit, type AlbumLayout, type Issue } from './types.js';
-import { albumLocation } from './walk.js';
+import { albumLocation, ignoredByHand, writeIgnoreMarker } from './walk.js';
 
 export { formatSummary } from './repair/album-table.js';
 export { resetRepairSession, splitArtistBrackets } from './repair/folder.js';
@@ -92,6 +93,29 @@ async function rescanAlbum(audit: AlbumAudit, reaudit: RepairAlbumContext['reaud
   }
 }
 
+// [i] Skip and ignore: the marker makes later runs leave the album alone. Changes already
+// written stay; a pending folder rename is dropped, as on a restart.
+async function ignoreAlbum(audit: AlbumAudit, ctx: RepairAlbumContext): Promise<void> {
+  pendingFolderRenames.delete(audit.layout);
+  const album = albumLocation(audit.layout);
+  try {
+    const reason = ignoredByHand();
+    await writeIgnoreMarker(audit.layout.albumPath, reason);
+    console.log(chalk.dim(`  ⏭  Ignored from now on (.ignore-music-audit: ${reason})`));
+    await ctx.logEvent({ album, issue: 'IGNORE', severity: 'MODERATE', action: 'ignored album', result: 'skipped' });
+  } catch (err) {
+    handleRepairError(err);
+    await ctx.logEvent({
+      album,
+      issue: 'IGNORE',
+      severity: 'MODERATE',
+      action: 'ignored album',
+      result: 'failed',
+      error: errorText(err),
+    });
+  }
+}
+
 // Steps through one album's issues. Answering "o" at any prompt starts the album over:
 // decisions not yet carried out (a folder rename) are dropped, the album is re-scanned
 // and shown from the top. Changes already written to the files stay. "q" or Ctrl+C at any
@@ -104,6 +128,10 @@ export async function repairAlbum(audit: AlbumAudit, ctx: RepairAlbumContext): P
       try {
         return await repairAlbumPass(audit, ctx);
       } catch (err) {
+        if (err instanceof IgnoreSignal) {
+          await ignoreAlbum(audit, ctx);
+          return 'next';
+        }
         if (err instanceof SetAsideSignal) {
           pendingFolderRenames.delete(audit.layout);
           await ctx.logEvent({
@@ -217,13 +245,14 @@ async function discogsFirstStep(
     choices.forEach(([label], i) => console.log(`  [${i + 1}] ${label}`));
     const fixOne = audit.issues.length > 0;
     console.log(
-      `  [d] Deeper search   ${fixOne ? `[f] Fix the ${audit.issues.length} issue(s) one by one   ` : ''}[s] Skip album   [o] Start album over   [q] Quit repair`,
+      `  [d] Deeper search   ${fixOne ? `[f] Fix the ${audit.issues.length} issue(s) one by one   ` : ''}[s] Skip album   [i] Skip and ignore   [o] Start album over   [q] Quit repair`,
     );
     const choice = (await ask('  Choice [1]: ')).toLowerCase() || '1';
     if (choice === 's') {
       await log('skipped album', 'skipped');
       return 'skip';
     }
+    if (choice === 'i') throw new IgnoreSignal();
     if (choice === 'f' && fixOne) return 'issues';
     // [d]: the artist's Discogs releases ranked by these tracks, the pick tagged as [1] would.
     const picked = choice === 'd' ? 'deeper' : choices[parseInt(choice, 10) - 1]?.[1];
@@ -319,7 +348,7 @@ async function chooseAction(
   const offerDiscogs = !!token && !actions.some((a) => a.discogs);
   actions.forEach((a, i) => console.log(`  [${i + 1}] ${a.label}`));
   console.log(
-    `  [l] List files${offerDiscogs ? '   [d] Tag from Discogs release' : ''}   [o] Start album over   [s] Skip   [q] Quit repair`,
+    `  [l] List files${offerDiscogs ? '   [d] Tag from Discogs release' : ''}   [o] Start album over   [s] Skip   [i] Skip and ignore album   [q] Quit repair`,
   );
 
   let choice: string;
@@ -333,6 +362,7 @@ async function chooseAction(
   }
 
   if (choice === 's') return 'skip';
+  if (choice === 'i') throw new IgnoreSignal();
   if (choice === 'd' && offerDiscogs && token) {
     actions.push(await discogsActionFor(audit, token));
     choice = String(actions.length);
@@ -449,8 +479,11 @@ async function askAfterPass(audit: AlbumAudit): Promise<'retry' | 'next'> {
   }
   const sevCount = left.filter((i) => i.severity !== 'MODERATE').length;
   console.log(chalk.yellow(`\n  ${left.length} issue(s) not fixed${sevCount ? ` (${sevCount} high/severe)` : ''}.`));
-  const go = await ask('  [Enter] Next album   [r] Retry   [o] Start album over   [q] Quit: ');
-  if (go.toLowerCase() === 'r') return 'retry';
+  const go = (
+    await ask('  [Enter] Next album   [r] Retry   [i] Skip and ignore   [o] Start album over   [q] Quit: ')
+  ).toLowerCase();
+  if (go === 'r') return 'retry';
+  if (go === 'i') throw new IgnoreSignal();
   return 'next';
 }
 
@@ -514,13 +547,15 @@ async function repairAlbumPass(audit: AlbumAudit, ctx: RepairAlbumContext): Prom
 function printSessionSummary(events: RepairEvent[], logPath: string): void {
   const fixed = events.filter((e) => e.result === 'fixed').length;
   const failed = events.filter((e) => e.result === 'failed').length;
-  const skippedCount = events.filter((e) => e.result === 'skipped').length;
+  const ignored = events.filter((e) => e.issue === 'IGNORE' && e.result === 'skipped').length;
+  const skippedCount = events.filter((e) => e.result === 'skipped').length - ignored;
   console.log(chalk.bold.white('\n══════════════════════════════════════════════════════════'));
   console.log(chalk.bold.white('  REPAIR SESSION SUMMARY'));
   console.log(chalk.bold.white('══════════════════════════════════════════════════════════'));
   console.log(`  ${chalk.green('✓ Fixed  ')} ${fixed}`);
   if (failed) console.log(`  ${chalk.red('✗ Failed ')} ${failed}`);
   if (skippedCount) console.log(`  ${chalk.dim('○ Skipped')} ${skippedCount}`);
+  if (ignored) console.log(`  ${chalk.dim('⏭ Ignored')} ${ignored}  ${chalk.dim('(.ignore-music-audit written)')}`);
 
   if (fixed > 0) {
     // Group fixed actions by label (truncated)
