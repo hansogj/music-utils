@@ -69,6 +69,12 @@ vi.mock('./discogs.js', async (importOriginal) => ({
     cover: { uri: 'https://i.discogs.com/600', uri150: 'https://i.discogs.com/150' },
   })),
   downloadImage: vi.fn(async () => (await import('node:fs/promises')).readFile(TINY_JPEG)),
+  searchArtistId: vi.fn(async () => 99),
+}));
+
+// The deeper search ([d]): the artist's releases, as the test gives them.
+vi.mock('./deep-search.js', () => ({
+  deepSearch: vi.fn(async () => [{ id: 4376665, title: 'Yezda Urfa - Sacred Baboon', releaseUrl: '' }]),
 }));
 
 // A real image where ImageMagick is installed (the cover check reads it), else any bytes.
@@ -1740,6 +1746,26 @@ describe('repairAlbum — Discogs first', () => {
     expect(events.map((e) => [e.issue, e.action, e.result])).toEqual([
       ['DISCOGS', 'Tagged from Discogs release 4376665', 'fixed'],
     ]);
+  });
+
+  it('[d] runs the deeper search and tags the release taken from it', async () => {
+    const audit = await scan();
+    const done = answer([
+      [/^ {2}Choice \[1\]/, 'd'],
+      // No terminal for the list here: the release ID is typed, as after "Enter a different release ID…".
+      [/Release ID \(Enter = back\)/, '4376665'],
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
+      [/Apply renames\?/, 'y'],
+      [/Rename \[/, ''],
+    ]);
+    expect(await repairAlbum(audit, first())).toBe('next');
+    done();
+    expect(output.join('\n')).toMatch(/\[d\] Deeper search {3}\[f\] Fix the 2 issue\(s\) one by one/);
+    expect(events[0]).toMatchObject({
+      issue: 'DISCOGS',
+      action: 'Tagged from Discogs release 4376665',
+      result: 'fixed',
+    });
   });
 
   it('takes a release ID on Enter when Discogs finds nothing', async () => {

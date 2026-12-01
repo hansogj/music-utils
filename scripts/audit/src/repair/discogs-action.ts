@@ -18,7 +18,6 @@ import {
   fitsFolder,
   numberTracklist,
   pickMasterVersion,
-  type ReleaseInfo,
   resolveReleaseId,
   searchArtistId,
 } from '../discogs.js';
@@ -46,7 +45,8 @@ import { offerFileRenames, tagFromTracklist } from './tagging.js';
 export interface RepairAction {
   label: string;
   // May return what was done, for the repair log, when it differs from the label.
-  run: () => Promise<string | void>;
+  // deeper: the Discogs action starts with the deeper search (the opening menu's [d]).
+  run: (opts?: { deeper?: boolean }) => Promise<string | void>;
   discogs?: boolean; // the Discogs release tagging action
 }
 
@@ -159,15 +159,42 @@ function buildDiscogsAction(
         }${topResult.owned ? ', in collection' : ''}${topResult.matchScore !== undefined ? `, ${Math.round(topResult.matchScore * 100)}% match` : ''})`
       : 'Tag from Discogs release ID';
 
+  // A typed release ID, master ID or URL → a release ID ('' when it can't be used).
+  const resolveTyped = async (input: string): Promise<string> => {
+    const ref = parseReleaseRef(input);
+    if (ref?.type !== 'master') return ref?.id ?? '';
+    try {
+      if (noOfDiscs > 1) {
+        const picked = await pickMasterVersion(ref.id, token, {
+          disc: folderDisc,
+          noOfDiscs,
+          localCount: files.length,
+        });
+        console.log(chalk.dim(`  Master m${ref.id} → release r${picked.releaseId} (${picked.why})`));
+        return picked.releaseId;
+      }
+      const id = await resolveReleaseId(ref, token);
+      console.log(chalk.dim(`  Master m${ref.id} → main release r${id}`));
+      return id;
+    } catch (err) {
+      console.log(chalk.red(`  ✗ ${err instanceof Error ? err.message : String(err)}`));
+      return '';
+    }
+  };
+  const deeper = (artistId?: number) => deeperSearch(audit, token, artistId, files, siblings, resolveTyped);
+
   return {
     label,
     discogs: true,
     // interactive(): its Discogs requests go ahead of the background scan's.
-    run: () =>
+    run: (opts) =>
       interactive(async () => {
         const results = audit.discogsResults ?? [];
+        // The opening menu's [d]: a release from the artist's discography, tagged straight away.
+        const deepPick = opts?.deeper ? await deeper() : undefined;
+        if (opts?.deeper && !deepPick) return;
         // Another disc folder of the set was tagged already: its release first, then its brackets.
-        const fromDisc = siblingWithRelease(siblings);
+        const fromDisc = deepPick ? undefined : siblingWithRelease(siblings);
         const sameAsDisc =
           !!fromDisc &&
           (await ask(`    Use the same release ID [r${fromDisc.releaseId}] as Disc ${fromDisc.disc}? [Y/n] `))
@@ -184,8 +211,8 @@ function buildDiscogsAction(
 
         // Retry loop: re-prompt if the fetch fails (e.g. Discogs 500, bad ID).
         let release: Awaited<ReturnType<typeof fetchRelease>> | undefined;
-        let releaseId = sameAsDisc ? fromDisc!.releaseId! : '';
-        let prompt = !sameAsDisc;
+        let releaseId = deepPick ?? (sameAsDisc ? fromDisc!.releaseId! : '');
+        let prompt = !sameAsDisc && !deepPick;
         // Starts over with another release when one is picked from the deeper search.
         while (true) {
           while (!release) {
@@ -201,28 +228,8 @@ function buildDiscogsAction(
                 if (picked === undefined) continue;
                 releaseId = picked;
               } else if (input) {
-                const ref = parseReleaseRef(input);
-                releaseId = ref?.id ?? '';
-                if (ref?.type === 'master') {
-                  try {
-                    if (noOfDiscs > 1) {
-                      const picked = await pickMasterVersion(ref.id, token, {
-                        disc: folderDisc,
-                        noOfDiscs,
-                        localCount: files.length,
-                      });
-                      releaseId = picked.releaseId;
-                      console.log(chalk.dim(`  Master m${ref.id} → release r${releaseId} (${picked.why})`));
-                    } else {
-                      releaseId = await resolveReleaseId(ref, token);
-                      console.log(chalk.dim(`  Master m${ref.id} → main release r${releaseId}`));
-                    }
-                  } catch (err) {
-                    console.log(chalk.red(`  ✗ ${err instanceof Error ? err.message : String(err)}`));
-                    releaseId = '';
-                    continue;
-                  }
-                }
+                releaseId = await resolveTyped(input);
+                if (!releaseId) continue; // unrecognised, or a master that failed: ask again
               } else if (!releaseId) {
                 releaseId = topId; // Enter with no input → use suggested ID
               }
@@ -296,7 +303,7 @@ function buildDiscogsAction(
           const tagged = await tagFromTracklist(audit, files, names, discTracks, {
             folderDisc,
             source: `Discogs r${releaseId}`,
-            deeper: () => deeperSearch(audit, token, release!, files, names, siblings),
+            deeper: () => deeper(release!.artistId),
             countWarning: (extra) => {
               const what = slice.method === 'whole' ? 'Discogs has' : `Disc ${folderDisc} on Discogs has`;
               return extra > 0
@@ -352,23 +359,25 @@ function buildDiscogsAction(
   };
 }
 
-// [d] at the track count warning: the artist's discography scored by the album's titles
-// (every disc folder's, for a set); a release picked from the ranked list, or undefined.
+// [d] at the track count warning or in the opening menu: the artist's discography scored by
+// the album's titles (every disc folder's, for a set); a release picked from the ranked list
+// or typed after "Enter a different release ID…", or undefined.
 async function deeperSearch(
   audit: AlbumAudit,
   token: string,
-  release: ReleaseInfo,
+  knownArtistId: number | undefined,
   files: { name: string }[],
-  names: Map<string, string>,
   siblings: SiblingDisc[],
+  resolveTyped: (input: string) => Promise<string>,
 ): Promise<string | undefined> {
   const artistName = splitArtistBrackets(audit.layout.artistName).name;
-  const artistId = release.artistId ?? (await searchArtistId(artistName, token).catch(() => undefined));
+  const artistId = knownArtistId ?? (await searchArtistId(artistName, token).catch(() => undefined));
   if (!artistId) {
     console.log(chalk.yellow(`  No Discogs artist found for ${artistName}`));
     return undefined;
   }
   const meta = albumMetaFromLayout(audit.layout);
+  const names = new Map(matchNames(audit.tracks).map((n, i) => [audit.tracks[i].fileName, n]));
   const own = files.map((f) => names.get(f.name) ?? '');
   const others = await Promise.all(
     [...siblings]
@@ -415,5 +424,13 @@ async function deeperSearch(
     return undefined;
   }
   console.log(chalk.dim(`  ${artistName}: ${results.length} release(s) hold some of the ${localNames.length} tracks`));
-  return (await pickRelease(results.slice(0, 15))) || undefined;
+  const picked = await pickRelease(results.slice(0, 15));
+  if (picked !== undefined) return picked ?? undefined; // null: Esc
+  // "Enter a different release ID…" (or no terminal for the list): typed here.
+  while (true) {
+    const input = (await ask('    Release ID (Enter = back): ')).trim();
+    if (!input) return undefined;
+    const id = await resolveTyped(input);
+    if (id) return id;
+  }
 }
