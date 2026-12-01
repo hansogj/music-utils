@@ -1,5 +1,7 @@
 import readline from 'node:readline/promises';
 
+import chalk from 'chalk';
+
 // Prompts for the repair session: ask() ("o" restarts the album), setPrompt() for tests,
 // RestartSignal / BackSignal.
 
@@ -117,7 +119,25 @@ export function setRestartable(on: boolean): void {
   restartable = on;
 }
 
-export async function ask(q: string, prefill?: string): Promise<string> {
+// --auto: while on (withAuto()), a prompt that names its sure answer (ask()'s `auto`) is
+// answered with it, shown as "(auto)"; every other prompt still asks.
+let autoOn = false;
+
+export async function withAuto<T>(fn: () => Promise<T>): Promise<T> {
+  const was = autoOn;
+  autoOn = true;
+  try {
+    return await fn();
+  } finally {
+    autoOn = was;
+  }
+}
+
+export async function ask(q: string, prefill?: string, auto?: string): Promise<string> {
+  if (autoOn && auto !== undefined) {
+    console.log(`${q}${chalk.dim(`(auto) ${auto || 'Enter'}`)}`);
+    return auto;
+  }
   while (true) {
     const raw = await prompt(q, prefill);
     if (!restartable) {

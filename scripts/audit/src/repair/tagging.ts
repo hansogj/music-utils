@@ -222,7 +222,7 @@ export async function offerFileRenames(
   console.log(chalk.dim(`\n  File renames to match ${source} (${pending.length} of ${files.length}):`));
   for (const p of pending) console.log(`    ${chalk.dim(p.old)}  →  ${p.new}`);
   // Enter applies them: they follow from the tags just written. Only Enter or "y" does; a typo declines.
-  const doRename = await ask('  Apply renames? [Y/n] ');
+  const doRename = await ask('  Apply renames? [Y/n] ', undefined, 'y');
   if (!['', 'y'].includes(doRename.toLowerCase())) return;
   for (const p of pending) {
     try {

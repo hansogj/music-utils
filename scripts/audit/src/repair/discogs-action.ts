@@ -45,9 +45,12 @@ import { offerFileRenames, tagFromTracklist } from './tagging.js';
 export interface RepairAction {
   label: string;
   // May return what was done, for the repair log, when it differs from the label.
-  // deeper: the Discogs action starts with the deeper search (the opening menu's [d]).
-  run: (opts?: { deeper?: boolean }) => Promise<string | void>;
+  // deeper: the Discogs action starts with the deeper search (the opening menu's [d]);
+  // releaseId: tag from that release, unasked (--auto).
+  run: (opts?: { deeper?: boolean; releaseId?: string }) => Promise<string | void>;
   discogs?: boolean; // the Discogs release tagging action
+  // A sure choice: with --auto it runs without the menu when it is [1].
+  auto?: boolean;
 }
 
 interface SuggestedRelease {
@@ -59,6 +62,16 @@ interface SuggestedRelease {
 export function taggedReleaseId(audit: AlbumAudit): SuggestedRelease | undefined {
   const ids = new Set(audit.tracks.map((t) => t.tags.discogsReleaseId?.trim()).filter(Boolean));
   return ids.size === 1 ? { id: [...ids][0] as string, source: 'tags' } : undefined;
+}
+
+// --auto: the ★ search hit, when it is sure: a 100% title match with as many tracks as
+// the folder, for an album without a release ID that isn't one disc folder of a set.
+export function autoRelease(audit: AlbumAudit): string | undefined {
+  const top = audit.discogsResults?.[0];
+  if (!top || audit.releaseId) return undefined;
+  if (parseInt(albumMetaFromLayout(audit.layout).noOfDiscs, 10) > 1) return undefined;
+  if (top.matchScore === undefined || Math.round(top.matchScore * 100) !== 100) return undefined;
+  return top.trackCount === audit.tracks.length ? String(top.id) : undefined;
 }
 
 export async function discogsActionFor(
@@ -191,7 +204,7 @@ function buildDiscogsAction(
       interactive(async () => {
         const results = audit.discogsResults ?? [];
         // The opening menu's [d]: a release from the artist's discography, tagged straight away.
-        const deepPick = opts?.deeper ? await deeper() : undefined;
+        const deepPick = opts?.releaseId ?? (opts?.deeper ? await deeper() : undefined);
         if (opts?.deeper && !deepPick) return;
         // Another disc folder of the set was tagged already: its release first, then its brackets.
         const fromDisc = deepPick ? undefined : siblingWithRelease(siblings);

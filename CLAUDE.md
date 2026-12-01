@@ -147,7 +147,8 @@ scripts/audit/src/
   repair/
     prompt.ts         — ask() (while setRestartable(true): o → RestartSignal, q / Ctrl+C → "Quit repair? [Y/n]" →
                         QuitSignal; both PromptSignals; Ctrl+C with no prompt waiting exits 130), askLines(),
-                        setPrompt() for tests, BackSignal (Esc → action menu), closeRl()
+                        setPrompt() for tests, BackSignal (Esc → action menu), closeRl(); withAuto() (--auto:
+                        a prompt that passes ask() its sure answer gets it, printed "(auto)")
     release-picker.ts — pickRelease() (raw-mode list), parseReleaseRef(), yearLabel()
     folder.ts         — folderTitle(), albumMetaFromLayout(), splitArtistBrackets(),
                         planFolderRename() / applyFolderRename() (pending rename, applied last),
@@ -277,6 +278,7 @@ scripts/audit/src/
 - **Suites** (Discogs index entries; `flattenTracklist()` / `fitTracklist()` in discogs-item-lookup/format): parts with track numbers of their own (Dice r11456763: "War" a)–d) on tracks 1–4) are tracks of their own, titled "War; a) Ouverture" (`suite`/`part` fields; info.txt lists them under a " War" heading); lettered parts ("1-5.a", "B2a") make one track. When that count doesn't match the files, the other reading (all split / all joined) is used if it fits: `fitsFolder()` in discogs.ts for search scoring, `pickMasterVersion()` and Discogs tagging (`ReleaseInfo.rawTracklist`); rip re-reads with `lookupRelease({ trackCount })` after ripping
 - **Split disc folders**: Discogs tagging uses only the folder's disc (see disc-split.ts); a master entered for a disc folder resolves to a CD version with that many discs (`pickMasterVersion()`); suites (index entries with sub-tracks) follow `flattenTracklist()` / `fitTracklist()` (below)
 - **File renames**: after Discogs tagging, preview + apply renames to `NN - Title.ext`, also in a `(Disc n∕m)` folder (`dDtNN - Title.ext` only when one folder holds the files of several discs) to prevent NAME_TAG_MISMATCH on next audit run
+- **`--auto`**: implies `--repair`; sure choices unasked. Discogs first: `autoRelease()` (discogs-action.ts: ★ hit rounds to 100%, `trackCount` = audio files, no release ID, not a disc folder) → `run({ releaseId })` inside `withAuto()`: only prompts that pass `ask()` an `auto` answer are answered (artist Enter, title/year Y, rename summary Enter, Apply renames y); count warning, pairing, clash, disc slice still ask. Issues: `RepairAction.auto` on `[1]` runs it without the menu (covers.ts: the album's master cover, else release cover; a sibling/local image that matches Discogs; COVER_FILES_DIFFER's Discogs file when only one is). Log actions get ` (auto)`
 - **`--retag`**: implies `--repair`; visits all albums including those that already pass, each opening with the Discogs-first step (its own release ID suggested)
 - **Release ID parsing**: accepts `4565937`, `r4565937`, `[r4565937]`, full Discogs release URLs, and master IDs (`m1439`, `[m1439]`, master URLs), which resolve to the master's main release (for a disc folder: `pickMasterVersion()`)
 - **Disc set release**: in a disc folder whose sibling was tagged already, the Discogs action first asks "Use the same release ID [rN] as Disc k? [Y/n]" (`siblingWithRelease()`); a no drops that ID from the suggestion. After a yes, `askSetAux()` offers keep / Disc k's brackets / type new when they differ (minus the set's old-year bracket); the first skip in such a folder asks the same instead of the plain bracket editor

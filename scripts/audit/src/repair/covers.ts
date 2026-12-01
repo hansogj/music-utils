@@ -61,6 +61,7 @@ export async function coverActions(issue: Issue, audit: AlbumAudit, token?: stri
     actions.push({
       label: `Download the cover of Discogs ${refName(m)} as ${name}`,
       run: () => downloadCover(layout, m, token, target),
+      auto: true, // the album's own master: --auto takes it
     });
   }
   if (token && ref.releaseId) {
@@ -68,6 +69,7 @@ export async function coverActions(issue: Issue, audit: AlbumAudit, token?: stri
     actions.push({
       label: `Download the cover of Discogs ${refName(r)} as ${name}`,
       run: () => downloadCover(layout, r, token, target),
+      auto: !ref.masterId, // the album's own release, when it has no master
     });
   }
   if (issue.code === 'BAD_COVER' && target) {
@@ -116,6 +118,7 @@ export async function coverActions(issue: Issue, audit: AlbumAudit, token?: stri
           await noteChange(layout, `${name} copied from Disc ${s.disc}`);
           return `${name} from Disc ${s.disc}`;
         },
+        auto: isDiscogs === true,
       };
       if (isDiscogs === false) actions.push(action);
       else actions.unshift(action);
@@ -134,6 +137,7 @@ export async function coverActions(issue: Issue, audit: AlbumAudit, token?: stri
           await writeCover(layout.albumPath, await asJpeg(file), [name]);
           console.log(chalk.green(`  ✓ ${name} (from ${image})`));
         },
+        auto: isDiscogs === true,
       };
       if (isDiscogs) actions.unshift(action);
       else actions.push(action);
@@ -211,6 +215,7 @@ export async function coverFilesDifferActions(
       await noteChange(layout, `${folder} removed: ${cover} kept as the cover`);
       return `kept ${cover}`;
     },
+    auto: !!coverIsDiscogs && !folderIsDiscogs,
   };
   const keepFolder: RepairAction = {
     label: `Keep ${folder} as ${COVER}, remove ${cover}${discogs(folderIsDiscogs)}`,
@@ -221,6 +226,7 @@ export async function coverFilesDifferActions(
       await noteChange(layout, `${cover} removed, ${folder} renamed to ${COVER}`);
       return `kept ${folder} as ${COVER}`;
     },
+    auto: !!folderIsDiscogs && !coverIsDiscogs,
   };
   return folderIsDiscogs && !coverIsDiscogs ? [keepFolder, keepCover] : [keepCover, keepFolder];
 }

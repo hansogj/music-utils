@@ -91,6 +91,9 @@ describe('coverActions', () => {
       'Download the cover of Discogs release r4376665 as cover.jpg',
       'Download the cover of a Discogs release or master you enter',
     ]);
+    // --auto takes the master's cover; the release's only when there is no master.
+    expect(actions.map((a) => !!a.auto)).toEqual([true, false, false]);
+    expect((await coverActions(issue('MISSING_COVER'), auditOf(tagged('1')), 'token'))[0].auto).toBe(true);
     expect(await actions[0].run()).toBe('cover.jpg from Discogs master m9');
     expect(await read('cover.jpg')).toBe('image from master-9');
     expect(await read('info.txt')).toContain('cover.jpg was set to the cover of Discogs master m9');
@@ -112,6 +115,7 @@ describe('coverActions', () => {
 
     const actions = await coverActions(issue('MISSING_COVER'), auditOf(tagged('1')), 'token');
     expect(actions[0].label).toBe("Copy Disc 1's cover.jpg as cover.jpg");
+    expect(actions[0].auto).toBe(false); // not known to be the Discogs cover
     expect(await actions[0].run()).toBe('cover.jpg from Disc 1');
     expect(await fs.readFile(file('cover.jpg'))).toEqual(discOne);
     expect(await read('info.txt')).toContain('cover.jpg copied from Disc 1');
@@ -159,6 +163,7 @@ describe('coverActions', () => {
       'Use back.jpg as cover.jpg (a copy)',
       'Download the cover of a Discogs release or master you enter',
     ]);
+    expect(actions.map((a) => !!a.auto)).toEqual([true, true, false, false]);
     await actions[0].run();
     expect(await fs.readFile(file('cover.jpg'))).toEqual(front);
   });
@@ -224,6 +229,8 @@ describe('one cover file: folder.jpg and cover.jpg', () => {
       keepCover,
       'Keep folder.jpg as cover.jpg, remove cover.jpg',
     ]);
+    // Neither is known to be the Discogs cover: --auto asks.
+    expect((await coverFilesDifferActions(issue('COVER_FILES_DIFFER'), auditOf())).some((a) => a.auto)).toBe(false);
 
     vi.mocked(matchesDiscogs).mockImplementation(async (f) => f.endsWith('folder.jpg'));
     const actions = await coverFilesDifferActions(issue('COVER_FILES_DIFFER'), auditOf(tagged('1')), 'token');
@@ -231,6 +238,7 @@ describe('one cover file: folder.jpg and cover.jpg', () => {
       'Keep folder.jpg as cover.jpg, remove cover.jpg — it is the Discogs cover',
       keepCover,
     ]);
+    expect(actions.map((a) => !!a.auto)).toEqual([true, false]);
     expect(await actions[0].run()).toBe('kept folder.jpg as cover.jpg');
     expect(await read('cover.jpg')).toBe('new');
     await expect(fs.access(file('folder.jpg'))).rejects.toThrow();
