@@ -191,7 +191,7 @@ async function discogsFirstStep(
     choices.forEach(([label], i) => console.log(`  [${i + 1}] ${label}`));
     const fixOne = audit.issues.length > 0;
     console.log(
-      `  ${fixOne ? `[f] Fix the ${audit.issues.length} issue(s) one by one   ` : ''}[s] Skip album   [o] Start album over   [q] Quit repair`,
+      `  [d] Deeper search   ${fixOne ? `[f] Fix the ${audit.issues.length} issue(s) one by one   ` : ''}[s] Skip album   [o] Start album over   [q] Quit repair`,
     );
     const choice = (await ask('  Choice [1]: ')).toLowerCase() || '1';
     if (choice === 's') {
@@ -199,7 +199,8 @@ async function discogsFirstStep(
       return 'skip';
     }
     if (choice === 'f' && fixOne) return 'issues';
-    const picked = choices[parseInt(choice, 10) - 1]?.[1];
+    // [d]: the artist's Discogs releases ranked by these tracks, the pick tagged as [1] would.
+    const picked = choice === 'd' ? 'deeper' : choices[parseInt(choice, 10) - 1]?.[1];
     if (!picked) {
       console.log(chalk.dim('  Invalid choice.'));
       continue;
@@ -207,8 +208,8 @@ async function discogsFirstStep(
 
     try {
       const done =
-        picked === 'discogs'
-          ? await discogs.run()
+        picked !== 'paste'
+          ? await discogs.run({ deeper: picked === 'deeper' })
           : (await tagFromPaste(audit))
             ? 'Tagged from a pasted tracklist'
             : undefined;
@@ -218,7 +219,11 @@ async function discogsFirstStep(
       if (err instanceof BackSignal) continue; // picker Esc → this menu again
       if (err instanceof PromptSignal) throw err;
       handleRepairError(err);
-      await log(picked === 'discogs' ? discogs.label : paste, 'failed', errorText(err));
+      await log(
+        picked === 'paste' ? paste : picked === 'deeper' ? 'Deeper search' : discogs.label,
+        'failed',
+        errorText(err),
+      );
     }
     await rescanAlbum(audit, ctx.reaudit);
     return 'tagged';

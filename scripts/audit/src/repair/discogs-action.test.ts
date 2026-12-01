@@ -34,6 +34,7 @@ vi.mock('../discogs.js', async (importOriginal) => ({
   fetchRelease: vi.fn(async (id: string) => release(id, ['One', 'Two'])),
   resolveReleaseId: vi.fn(async () => '7'),
   pickMasterVersion: vi.fn(async () => ({ releaseId: '8', why: 'a 2-CD version' })),
+  searchArtistId: vi.fn(async () => 99),
 }));
 
 vi.mock('../deep-search.js', () => ({ deepSearch: vi.fn() }));
@@ -49,7 +50,7 @@ const { resetRepairSession } = await import('./folder.js');
 const { BackSignal, setPrompt } = await import('./prompt.js');
 const { pickRelease } = await import('./release-picker.js');
 const { deepSearch } = await import('../deep-search.js');
-const { fetchRelease, pickMasterVersion, resolveReleaseId } = await import('../discogs.js');
+const { fetchRelease, pickMasterVersion, resolveReleaseId, searchArtistId } = await import('../discogs.js');
 
 let root: string;
 let layout: AlbumLayout;
@@ -301,6 +302,63 @@ describe('discogsActionFor — the tracklist', () => {
     expect(await (await discogsActionFor(auditOf(tracks), 'token')).run()).toBeUndefined();
     done();
     expect(shown()).toMatch(/Nothing in Yezda Urfa's discography holds these tracks/);
+  });
+
+  it.each([
+    ['r2', '2'],
+    ['m5', '7'], // a master: its main release
+  ])('asks for a release ID on "Enter a different release ID…" in the deeper list: %s', async (typed, id) => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Two.mp3']);
+    vi.mocked(fetchRelease)
+      .mockResolvedValueOnce({ ...release('1', ['One']), artistId: 42 })
+      .mockResolvedValueOnce(release(id, ['One', 'Two']));
+    vi.mocked(deepSearch).mockResolvedValueOnce([{ id: 3, title: 'Yezda Urfa - Boris', releaseUrl: '' }]);
+    vi.mocked(pickRelease).mockResolvedValueOnce(undefined);
+    const done = answer([
+      [/Release ID \[/, '1'],
+      [/Continue anyway/, 'd'],
+      [/Release ID \(Enter = back\)/, typed],
+    ]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run()).toBe(`Tagged from Discogs release ${id}`);
+    done();
+    expect(written.size).toBe(2);
+  });
+
+  it('goes back to the count warning when no ID is typed after "Enter a different release ID…"', async () => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Two.mp3']);
+    vi.mocked(fetchRelease).mockResolvedValueOnce({ ...release('1', ['One']), artistId: 42 });
+    vi.mocked(deepSearch).mockResolvedValueOnce([{ id: 3, title: 'Yezda Urfa - Boris', releaseUrl: '' }]);
+    vi.mocked(pickRelease).mockResolvedValueOnce(undefined);
+    const done = answer([
+      [/Release ID \[/, '1'],
+      [/Continue anyway/, 'd'],
+      [/Release ID \(Enter = back\)/, ''],
+      [/Continue anyway/, ''],
+    ]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run()).toBeUndefined();
+    done();
+    expect(written.size).toBe(0);
+  });
+
+  it("starts with the deeper search when asked to (the opening menu's [d]), and tags the pick", async () => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Two.mp3']);
+    vi.mocked(deepSearch).mockResolvedValueOnce([{ id: 2, title: 'Yezda Urfa - Boris', releaseUrl: '' }]);
+    vi.mocked(pickRelease).mockResolvedValueOnce('2');
+    answer([]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run({ deeper: true })).toBe(
+      'Tagged from Discogs release 2',
+    );
+    expect(vi.mocked(searchArtistId)).toHaveBeenCalledWith('Yezda Urfa', 'token');
+    expect(vi.mocked(deepSearch).mock.calls[0][0]).toMatchObject({ artistId: 99, localNames: ['One', 'Two'] });
+    expect(written.size).toBe(2);
+  });
+
+  it('writes nothing when the deeper search from the opening menu finds nothing', async () => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Two.mp3']);
+    vi.mocked(deepSearch).mockResolvedValueOnce([]);
+    answer([]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run({ deeper: true })).toBeUndefined();
+    expect(written.size).toBe(0);
   });
 
   it("warns when the disc folders together don't hold the release's track count", async () => {
