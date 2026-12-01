@@ -1621,8 +1621,8 @@ describe('splitArtistBrackets', () => {
 });
 
 describe('repairAlbum — covers', () => {
-  it("downloads the release's cover, then copies it to the artist folder", async () => {
-    // Fully tagged from release 4376665, but no cover.jpg anywhere.
+  // Fully tagged from release 4376665, but no cover.jpg anywhere.
+  async function taggedWithoutCover(): Promise<void> {
     for (const [i, name] of (await fs.readdir(layout.albumPath)).sort().entries()) {
       const tags = {
         TITLE: TITLES[i],
@@ -1637,6 +1637,26 @@ describe('repairAlbum — covers', () => {
       await fs.rm(path.join(layout.albumPath, name));
       await fs.writeFile(path.join(layout.albumPath, `0${i + 1} - ${TITLES[i]}.mp3`), JSON.stringify(tags));
     }
+  }
+
+  it('--auto: the Discogs cover unasked; the artist cover still asks', async () => {
+    await taggedWithoutCover();
+    const covers = (l: AlbumLayout) => auditAlbum(l, { skipDiscogs: true, checkCovers: true });
+    const audit = await covers(layout);
+    const done = answer([
+      [/^ {2}Choice \[1\]/, ''], // ARTIST_COVER_MISSING → [1] Copy cover.jpg (not a sure choice)
+    ]);
+    await repairAlbum(audit, { ...ctx(), auto: true, reaudit: covers });
+    done();
+    expect(output.join('\n')).toMatch(/auto: \[1\] Download the cover of Discogs release r4376665 as cover\.jpg/);
+    expect(events.map((e) => [e.issue, e.result, e.action])).toEqual([
+      ['MISSING_COVER', 'fixed', 'cover.jpg from Discogs release r4376665 (auto)'],
+      ['ARTIST_COVER_MISSING', 'fixed', 'Copy cover.jpg from "1976 Sacred Baboon" to the artist folder "Yezda Urfa"'],
+    ]);
+  });
+
+  it("downloads the release's cover, then copies it to the artist folder", async () => {
+    await taggedWithoutCover();
     const covers = (l: AlbumLayout) => auditAlbum(l, { skipDiscogs: true, checkCovers: true });
     const audit = await covers(layout);
     expect(audit.issues.map((i) => i.code)).toEqual(['MISSING_COVER', 'ARTIST_COVER_MISSING']);
@@ -1766,6 +1786,47 @@ describe('repairAlbum — Discogs first', () => {
       action: 'Tagged from Discogs release 4376665',
       result: 'fixed',
     });
+  });
+
+  const sureHit = (extra: object = {}) => [
+    {
+      id: 4376665,
+      title: 'Yezda Urfa - Sacred Baboon',
+      releaseUrl: 'https://www.discogs.com/release/4376665',
+      matchScore: 1,
+      trackCount: 7,
+      ...extra,
+    },
+  ];
+
+  it('--auto: a 100% hit with as many tracks is tagged with every default, unasked', async () => {
+    const audit = await scan();
+    audit.discogsResults = sureHit();
+    answer([]); // any prompt fails the test
+    expect(await repairAlbum(audit, first({ auto: true }))).toBe('next');
+    const out = output.join('\n');
+    expect(out).toMatch(/auto: \[1\] Tag from Discogs release r4376665 \(100% match, 7 tracks\)/);
+    expect(out).toMatch(/Apply renames\? \[Y\/n\] .*\(auto\) y/);
+    expect(events[0]).toMatchObject({
+      issue: 'DISCOGS',
+      action: 'Tagged from Discogs release 4376665 (auto)',
+      result: 'fixed',
+    });
+  });
+
+  it.each([
+    ['a 90% hit', { matchScore: 0.9 }],
+    ['another track count', { trackCount: 8 }],
+  ])('--auto: %s goes to the menu', async (_what, extra) => {
+    const audit = await scan();
+    audit.discogsResults = sureHit(extra);
+    const done = answer([
+      [/^ {2}Choice \[1\]/, 'q'],
+      [/Quit repair\? \[Y\/n\]/, ''],
+    ]);
+    expect(await repairAlbum(audit, first({ auto: true }))).toBe('quit');
+    done();
+    expect(output.join('\n')).not.toMatch(/auto:/);
   });
 
   it('takes a release ID on Enter when Discogs finds nothing', async () => {

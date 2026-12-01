@@ -8,7 +8,7 @@ import { albumQuality } from './audio-quality.js';
 import { withoutSolvedCoverIssues } from './cover.js';
 import { LiveProgress, progressBar } from './progress.js';
 import { folderFiles, printAlbumTable } from './repair/album-table.js';
-import { discogsActionFor, type RepairAction, taggedReleaseId } from './repair/discogs-action.js';
+import { autoRelease, discogsActionFor, type RepairAction, taggedReleaseId } from './repair/discogs-action.js';
 import {
   applyFolderRename,
   askSkipAux,
@@ -28,6 +28,7 @@ import {
   RestartSignal,
   SetAsideSignal,
   setRestartable,
+  withAuto,
 } from './repair/prompt.js';
 import { AuditStream, type RepairEvent, type ScanProgress } from './repair/stream.js';
 import { tagFromPaste } from './repair/tagging.js';
@@ -58,6 +59,8 @@ function handleRepairError(err: unknown): void {
 export interface RepairAlbumContext {
   token?: string;
   retag?: boolean;
+  // --auto: sure choices (a 100% Discogs hit, the Discogs cover) are taken unasked.
+  auto?: boolean;
   // Tag from Discogs before the issues: albums without a release ID (with --retag, all).
   discogsFirst?: boolean;
   // Scans the album again from disk. Called after every fix, so the next issue shown
@@ -170,9 +173,32 @@ async function discogsFirstStep(
   const known = audit.releaseId;
   const suggested = known && !taggedReleaseId(audit) ? { id: known, source: 'comment / info.txt' } : undefined;
   const found = !!known || (audit.discogsResults?.length ?? 0) > 0;
+  // --auto: a sure hit is tagged unasked, prompts with a sure answer too; once per album.
+  let sure = ctx.auto ? autoRelease(audit) : undefined;
 
   while (true) {
     const discogs = await discogsActionFor(audit, token, suggested);
+    if (sure) {
+      const top = audit.discogsResults![0];
+      console.log(chalk.cyan(`\n  auto: [1] Tag from Discogs release r${sure} (100% match, ${top.trackCount} tracks)`));
+      const releaseId = sure;
+      sure = undefined;
+      try {
+        const done = await withAuto(() => discogs.run({ releaseId }));
+        if (done) {
+          await log(`${done} (auto)`, 'fixed');
+          await rescanAlbum(audit, ctx.reaudit);
+          return 'tagged';
+        }
+      } catch (err) {
+        if (err instanceof PromptSignal) throw err;
+        if (!(err instanceof BackSignal)) {
+          handleRepairError(err);
+          await log(`${discogs.label} (auto)`, 'failed', errorText(err));
+        }
+      }
+      continue; // nothing written (a warning declined): the menu, as without --auto
+    }
     console.log(
       chalk.cyan(
         known
@@ -379,7 +405,12 @@ async function repairIssue(issue: Issue, audit: AlbumAudit, ctx: RepairAlbumCont
   }
 
   let idx: number | undefined;
-  if (issue.code === 'NAME_TAG_MISMATCH' && state.mismatchBulkIdx >= 0 && actions[state.mismatchBulkIdx]) {
+  let auto = false;
+  if (ctx.auto && actions[0].auto) {
+    idx = 0;
+    auto = true;
+    console.log(chalk.cyan(`  auto: [1] ${actions[0].label}`));
+  } else if (issue.code === 'NAME_TAG_MISMATCH' && state.mismatchBulkIdx >= 0 && actions[state.mismatchBulkIdx]) {
     idx = state.mismatchBulkIdx;
     console.log(chalk.dim(`  → bulk strategy: ${actions[idx].label}`));
   }
@@ -402,7 +433,7 @@ async function repairIssue(issue: Issue, audit: AlbumAudit, ctx: RepairAlbumCont
       idx = undefined;
       continue;
     }
-    await log(outcome.done || actions[idx].label, outcome.result, outcome.error);
+    await log(`${outcome.done || actions[idx].label}${auto ? ' (auto)' : ''}`, outcome.result, outcome.error);
     await refreshAfterFix(audit, issue, outcome.result === 'fixed', ctx); // also after a failure: a partial fix may have changed files
     return;
   }
@@ -524,9 +555,10 @@ function printSessionSummary(events: RepairEvent[], logPath: string): void {
 export async function runRepair(
   stream: AuditStream,
   token?: string,
-  opts?: { retag?: boolean; reaudit?: (layout: AlbumLayout) => Promise<AlbumAudit> },
+  opts?: { retag?: boolean; auto?: boolean; reaudit?: (layout: AlbumLayout) => Promise<AlbumAudit> },
 ): Promise<void> {
   const retag = opts?.retag ?? false;
+  const auto = opts?.auto ?? false;
   resetRepairSession();
 
   const session = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -552,7 +584,7 @@ export async function runRepair(
   };
 
   console.log(chalk.bold.white('\n══════════════════════════════════════════════════════════'));
-  console.log(chalk.bold.white(retag ? '  RETAG MODE' : '  REPAIR MODE'));
+  console.log(chalk.bold.white(`${retag ? '  RETAG MODE' : '  REPAIR MODE'}${auto ? ' (auto)' : ''}`));
   console.log(chalk.bold.white('══════════════════════════════════════════════════════════'));
   console.log(chalk.dim(`  Scanning in background — albums appear as they're found. Press Ctrl-C to abort.\n`));
 
@@ -569,6 +601,7 @@ export async function runRepair(
     const ctx = {
       token,
       retag,
+      auto,
       discogsFirst: !!token,
       reaudit: opts?.reaudit,
       logEvent,

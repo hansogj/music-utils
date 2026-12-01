@@ -120,6 +120,9 @@ Options:
                       from Discogs first (or a pasted tracklist), then its issues one by one
   --retag             Like --repair, and every album is offered a new Discogs tagging, also
                       one tagged from a release already (that release ID suggested)
+  --auto              Like --repair, and the sure choices are taken unasked: an album whose
+                      top Discogs hit is a 100% match with as many tracks (not a disc folder)
+                      is tagged with every prompt's default; the Discogs cover is set
   --ui                Serve audit report as HTML in browser at http://localhost:7171
   --json              Output raw JSON instead of formatted report (incompatible with --repair/--ui)
   --log[=<path>]      Append structured JSON Lines audit log (default: ~/.local/share/music-audit/YYYY.MM.dd.HH.mm-audit.log)
@@ -145,7 +148,8 @@ Examples:
   const token = getArg(args, 'token') || process.env['DISCOGS_TOKEN'] || undefined;
   const skipDiscogs = !token;
   const retagMode = hasFlag(args, 'retag');
-  const repairMode = hasFlag(args, 'repair') || retagMode;
+  const autoMode = hasFlag(args, 'auto');
+  const repairMode = hasFlag(args, 'repair') || retagMode || autoMode;
   const uiMode = hasFlag(args, 'ui') && !repairMode;
   const jsonOutput = hasFlag(args, 'json') && !repairMode && !uiMode;
   const checkYears =
@@ -201,7 +205,7 @@ Examples:
     // After each fix the album is scanned again (no new Discogs search) so later issues
     // reflect the files as they are now, not as they were before the fix.
     const reaudit = (layout: AlbumLayout) => auditAlbum(layout, { ...repairOpts, search: false });
-    await runRepair(stream, token, { retag: retagMode, reaudit });
+    await runRepair(stream, token, { retag: retagMode, auto: autoMode, reaudit });
     await scanTask; // ensure scan finishes (may already be done)
 
     const summary = buildSummary(allAudits);

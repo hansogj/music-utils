@@ -237,7 +237,7 @@ export async function chooseArtist(
   console.log(`    [o]     start album over`);
   let chosen: string | undefined;
   while (chosen === undefined) {
-    const answer = (await ask(`  Artist [Enter/k${credit ? '/a' : ''}/t/o]: `)).toLowerCase();
+    const answer = (await ask(`  Artist [Enter/k${credit ? '/a' : ''}/t/o]: `, undefined, '')).toLowerCase();
     if (answer === '') chosen = discogs;
     else if (answer === 'k') chosen = folder;
     else if (answer === 'a' && credit) chosen = credit;
@@ -248,7 +248,7 @@ export async function chooseArtist(
   return chosen;
 }
 
-const yesNo = async (q: string) => (await ask(chalk.yellow(q))).trim().toLowerCase() !== 'n';
+const yesNo = async (q: string) => (await ask(chalk.yellow(q), undefined, 'y')).trim().toLowerCase() !== 'n';
 
 // "Discogs album name differs …" [Y/n]; one answer per set.
 async function askTitleChange(layout: AlbumLayout, localTitle: string, newTitle: string): Promise<boolean> {
@@ -302,7 +302,7 @@ export async function askRenameSummary(layout: AlbumLayout, target: string, oldY
   if (changed) row('n', ' keep', current);
   console.log(`    o  start album over`);
   const keys = ['Enter', ...(oldYear ? ['l', 'r'] : []), 'c', ...(changed ? ['n'] : []), 'o'].join('/');
-  const choice = (await ask(`  Rename [${keys}]: `)).trim().toLowerCase();
+  const choice = (await ask(`  Rename [${keys}]: `, undefined, '')).trim().toLowerCase();
   const answer: SummaryAnswer =
     choice === 'n' && changed
       ? 'keep'

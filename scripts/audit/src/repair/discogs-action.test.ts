@@ -45,7 +45,7 @@ vi.mock('./release-picker.js', async (importOriginal) => ({
   pickRelease: vi.fn(),
 }));
 
-const { discogsActionFor } = await import('./discogs-action.js');
+const { autoRelease, discogsActionFor } = await import('./discogs-action.js');
 const { resetRepairSession } = await import('./folder.js');
 const { BackSignal, setPrompt } = await import('./prompt.js');
 const { pickRelease } = await import('./release-picker.js');
@@ -359,6 +359,38 @@ describe('discogsActionFor — the tracklist', () => {
     answer([]);
     expect(await (await discogsActionFor(auditOf(tracks), 'token')).run({ deeper: true })).toBeUndefined();
     expect(written.size).toBe(0);
+  });
+
+  it('--auto: tags the release it is given without the Release ID prompt', async () => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Two.mp3']);
+    answer([]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run({ releaseId: '5' })).toBe(
+      'Tagged from Discogs release 5',
+    );
+    expect(written.size).toBe(2);
+  });
+
+  it.each([
+    ['a 100% hit with as many tracks', {}, '5'],
+    ['a 99% hit', { matchScore: 0.99 }, undefined],
+    ['another track count', { trackCount: 3 }, undefined],
+    ['no score', { matchScore: undefined }, undefined],
+  ])('--auto takes %s: %s', async (_what, hit, expected) => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Two.mp3']);
+    const results = [
+      { id: 5, title: 'Yezda Urfa - Sacred Baboon', releaseUrl: '', matchScore: 0.996, trackCount: 2, ...hit },
+    ];
+    expect(autoRelease(auditOf(tracks, { discogsResults: results }))).toBe(expected);
+  });
+
+  it('--auto leaves an album with a release ID, and a disc folder, to the menu', async () => {
+    const tracks = await album('1976 Sacred Baboon (Disc 1∕2)', ['01 - One.mp3', '02 - Two.mp3']);
+    const results = [{ id: 5, title: 'Yezda Urfa - Sacred Baboon', releaseUrl: '', matchScore: 1, trackCount: 2 }];
+    layout = { ...layout, albumFolder: '1976 Sacred Baboon (Disc 1∕2)' };
+    expect(autoRelease(auditOf(tracks, { discogsResults: results }))).toBeUndefined();
+    layout = { ...layout, albumFolder: '1976 Sacred Baboon' };
+    expect(autoRelease(auditOf(tracks, { discogsResults: results }))).toBe('5');
+    expect(autoRelease(auditOf(tracks, { discogsResults: results, releaseId: '9' }))).toBeUndefined();
   });
 
   it("warns when the disc folders together don't hold the release's track count", async () => {
