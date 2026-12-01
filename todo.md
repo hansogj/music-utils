@@ -1,23 +1,5 @@
 #TODO
 
-## Missing option "o"
-
-In cases like
-
-´´´ 
-⚠ The release has 22 tracks, your 4 disc folders 47: it may split the songs differently
-  Disc 1∕4 → release tracks 1–9 of 22
-  
-   .......
-  [Enter] OK   [n] Start at another track: 
-
-´´´ 
-
-I am missing the option "[o] Start album over"
-Note (Claude): the prompt is in `scripts/audit/src/repair/discogs-action.ts:110` and goes through `ask()`, so
-`o` most likely works there already (RestartSignal while restartable) — it is just not listed. Check, then
-add `[o] Start album over` to the prompt text (and other prompts that leave it out).
-
 ## Resume an interrupted audit (`--from`)
 
 Asked 2026-11-23 while an audit was at album 55 of 155. Today there is no resume:
