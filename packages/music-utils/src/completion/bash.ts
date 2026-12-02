@@ -1,8 +1,24 @@
 /** Generate the unified `music-utils` / `mu` subcommand completion. */
-const generateUnifiedBash = (): string => `_mu() {
+const generateUnifiedBash =
+  (): string => `# Paths are left to bash's own completion (as for ls): no candidates here, and
+# -o dirnames / -o default make bash complete the word itself, so "Simon\\ " or a
+# quoted path works, names with spaces stay whole, and '/' is appended.
+_mu_dirs() {
+  COMPREPLY=()
+  compopt -o dirnames
+}
+
+_mu_files() {
+  COMPREPLY=()
+  compopt -o default
+}
+
+_mu() {
   local cur prev cmd sub
   cur="\${COMP_WORDS[COMP_CWORD]}"
   prev="\${COMP_WORDS[COMP_CWORD-1]}"
+  # bash splits on '=' (it's in COMP_WORDBREAKS): --root=/path gives prev "=", the flag two words back.
+  [[ "$prev" == "=" ]] && prev="\${COMP_WORDS[COMP_CWORD-2]}"
   cmd="\${COMP_WORDS[1]}"
   sub="\${COMP_WORDS[2]}"
 
@@ -27,50 +43,51 @@ const generateUnifiedBash = (): string => `_mu() {
       case "$sub" in
         album)
           case "$prev" in
-            -a|--album) mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames; return ;;
+            -a|--album) _mu_dirs; return ;;
           esac
           COMPREPLY=($(compgen -W "-a --album" -- "$cur")) ;;
         tracks)
           case "$prev" in
-            -a|--album) mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames; return ;;
-            -f|--fileName) mapfile -t COMPREPLY < <(compgen -f -- "$cur"); compopt -o filenames; return ;;
+            -a|--album) _mu_dirs; return ;;
+            -f|--fileName) _mu_files; return ;;
           esac
           COMPREPLY=($(compgen -W "-a --album -f --fileName" -- "$cur")) ;;
         bulk)
-          mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames ;;
+          _mu_dirs ;;
       esac ;;
     cover)
       case "$sub" in
         album)
           case "$prev" in
-            -a|--album) mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames; return ;;
+            -a|--album) _mu_dirs; return ;;
           esac
           COMPREPLY=($(compgen -W "-a --album" -- "$cur")) ;;
         bulk)
-          mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames ;;
+          _mu_dirs ;;
         *)
           case "$prev" in
-            -a|--album) mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames; return ;;
+            -a|--album) _mu_dirs; return ;;
           esac
           COMPREPLY=($(compgen -W "-a --album -r --releaseId -Q --quiet" -- "$cur")) ;;
       esac ;;
     sync)
       case "$prev" in
-        -a|--album) mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames; return ;;
+        -a|--album) _mu_dirs; return ;;
       esac
       COMPREPLY=($(compgen -W "-a --album" -- "$cur")) ;;
     similarities)
       case "$prev" in
-        -A|--dirA|-B|--dirB) mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames; return ;;
-        -f|--fileName) mapfile -t COMPREPLY < <(compgen -f -- "$cur"); compopt -o filenames; return ;;
+        -A|--dirA|-B|--dirB) _mu_dirs; return ;;
+        -f|--fileName) _mu_files; return ;;
       esac
       COMPREPLY=($(compgen -W "-A --dirA -B --dirB -T --threshold -f --fileName -I --ignore -Q --quiet" -- "$cur")) ;;
     audit)
       case "$prev" in
-        --root) mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames; return ;;
-        --view) mapfile -t COMPREPLY < <(compgen -f -- "$cur"); compopt -o filenames; return ;;
+        --root) _mu_dirs; return ;;
+        --view|--log) _mu_files; return ;;
+        --token) COMPREPLY=(); return ;;
       esac
-      COMPREPLY=($(compgen -W "--root --token --repair --retag --view --json --log --check-years --no-check-years --help --version" -- "$cur")) ;;
+      COMPREPLY=($(compgen -W "--root --token --repair --retag --auto --view --json --log --check-years --no-check-years --no-covers --help --version" -- "$cur")) ;;
     completion)
       COMPREPLY=($(compgen -W "bash" -- "$cur")) ;;
   esac
