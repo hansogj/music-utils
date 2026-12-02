@@ -6,6 +6,14 @@ const SCRIPT = `# music-audit bash completion
 #                         > ~/.local/share/bash-completion/completions/music-audit
 # (\`music-utils audit\` is completed by \`music-utils completion bash\`.)
 
+# Paths are left to bash's own completion (as for ls): no candidates here, and
+# -o dirnames / -o default make bash complete the word itself, so "Simon\\ " or a
+# quoted path works, names with spaces stay whole, and '/' is appended.
+_music_audit_dirs() {
+  COMPREPLY=()
+  compopt -o dirnames
+}
+
 _music_audit() {
   local cur prev flag
   cur="\${COMP_WORDS[COMP_CWORD]}"
@@ -21,9 +29,9 @@ _music_audit() {
 
   # Value completions for flags that take a path or token
   case "$flag" in
-    --root) COMPREPLY=($(compgen -d -- "$cur")); return ;;
+    --root) _music_audit_dirs; return ;;
     --token) COMPREPLY=(); return ;;
-    --view|--log) COMPREPLY=($(compgen -f -- "$cur")); return ;;
+    --view|--log) COMPREPLY=(); compopt -o default; return ;;
   esac
 
   # Flag completion — offer flags without trailing '=' so nospace isn't needed
@@ -33,7 +41,7 @@ _music_audit() {
   fi
 
   # Default positional: directory
-  COMPREPLY=($(compgen -d -- "$cur"))
+  _music_audit_dirs
 }
 
 complete -F _music_audit music-audit

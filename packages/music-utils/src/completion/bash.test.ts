@@ -39,10 +39,14 @@ describe('generateBash', () => {
     expect(script).toContain('if [[ $COMP_CWORD -eq 2 && "$cur" != -* ]]; then');
   });
 
-  it('completes audit flags, including the year check', () => {
+  it('completes audit flags, including the year check, --auto and --no-covers', () => {
     expect(script).toContain(
-      '--root --token --repair --retag --view --json --log --check-years --no-check-years --help',
+      '--root --token --repair --retag --auto --view --json --log --check-years --no-check-years --no-covers --help',
     );
+  });
+
+  it('reads the flag before "=" for --root=<path>', () => {
+    expect(script).toContain('[[ "$prev" == "=" ]] && prev="${COMP_WORDS[COMP_CWORD-2]}"');
   });
 
   it('completes flags for rip and similarities', () => {
@@ -50,17 +54,25 @@ describe('generateBash', () => {
     expect(script).toContain('-A --dirA -B --dirB -T --threshold -f --fileName -I --ignore -Q --quiet');
   });
 
+  it("leaves paths to bash's own completion, so escaped spaces and quotes work as for ls", () => {
+    expect(script).toMatch(/_mu_dirs\(\) \{\s+COMPREPLY=\(\)\s+compopt -o dirnames/);
+    expect(script).toMatch(/_mu_files\(\) \{\s+COMPREPLY=\(\)\s+compopt -o default/);
+    expect(script).not.toContain('compgen -d');
+    expect(script).not.toContain('compgen -f');
+  });
+
   it('sets up file completion for file-taking flags', () => {
-    expect(script).toMatch(/-f\|--fileName\) mapfile -t COMPREPLY < <\(compgen -f/);
+    expect(script).toContain('-f|--fileName) _mu_files');
+    expect(script).toContain('--view|--log) _mu_files');
   });
 
   it('sets up directory completion for dir-taking flags', () => {
-    expect(script).toMatch(/-a\|--album\) mapfile -t COMPREPLY < <\(compgen -d/);
-    expect(script).toMatch(/-A\|--dirA\|-B\|--dirB\) mapfile -t COMPREPLY < <\(compgen -d/);
-    expect(script).toMatch(/--root\) mapfile -t COMPREPLY < <\(compgen -d/);
+    expect(script).toContain('-a|--album) _mu_dirs');
+    expect(script).toContain('-A|--dirA|-B|--dirB) _mu_dirs');
+    expect(script).toContain('--root) _mu_dirs');
   });
 
   it('emits positional directory completion for bulk subcommands', () => {
-    expect(script).toMatch(/bulk\)\s+mapfile -t COMPREPLY < <\(compgen -d -- "\$cur"\)/);
+    expect(script).toMatch(/bulk\)\s+_mu_dirs ;;/);
   });
 });
