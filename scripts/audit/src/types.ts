@@ -87,6 +87,8 @@ export interface SkippedFolder {
 export interface AuditReport {
   root: string;
   date: string;
+  // A --repair / --retag / --auto run's scan: the albums as they were before any fix.
+  beforeRepair?: boolean;
   audits: AlbumAudit[];
   skipped: SkippedFolder[];
   summary: {

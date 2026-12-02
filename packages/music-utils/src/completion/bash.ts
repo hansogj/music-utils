@@ -68,8 +68,9 @@ const generateUnifiedBash = (): string => `_mu() {
     audit)
       case "$prev" in
         --root) mapfile -t COMPREPLY < <(compgen -d -- "$cur"); compopt -o filenames; return ;;
+        --view) mapfile -t COMPREPLY < <(compgen -f -- "$cur"); compopt -o filenames; return ;;
       esac
-      COMPREPLY=($(compgen -W "--root --token --repair --retag --ui --json --log --check-years --no-check-years --help --version" -- "$cur")) ;;
+      COMPREPLY=($(compgen -W "--root --token --repair --retag --view --json --log --check-years --no-check-years --help --version" -- "$cur")) ;;
     completion)
       COMPREPLY=($(compgen -W "bash" -- "$cur")) ;;
   esac
