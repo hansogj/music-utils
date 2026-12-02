@@ -23,7 +23,6 @@ export default defineConfig({
         // readline / raw-mode TTY glue, driven through setPrompt() in tests
         '**/repair/prompt.ts',
         '**/repair/release-picker.ts',
-        '**/server.ts',
         '**/logger.ts',
         '**/term-link.ts',
         '**/completion.ts',

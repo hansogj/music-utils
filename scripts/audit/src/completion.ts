@@ -23,11 +23,12 @@ _music_audit() {
   case "$flag" in
     --root) COMPREPLY=($(compgen -d -- "$cur")); return ;;
     --token) COMPREPLY=(); return ;;
+    --view|--log) COMPREPLY=($(compgen -f -- "$cur")); return ;;
   esac
 
   # Flag completion — offer flags without trailing '=' so nospace isn't needed
   if [[ "$cur" == -* ]]; then
-    COMPREPLY=($(compgen -W "--root --token --repair --retag --auto --ui --json --log --check-years --no-check-years --no-covers --help --version" -- "$cur"))
+    COMPREPLY=($(compgen -W "--root --token --repair --retag --auto --view --json --log --check-years --no-check-years --no-covers --help --version" -- "$cur"))
     return
   fi
 

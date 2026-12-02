@@ -43,9 +43,16 @@ sudo music-audit --repair --root /mnt/music --token YOUR_TOKEN
 # Re-tag everything from Discogs, also albums tagged from a release already
 sudo music-audit --retag --root /mnt/music --token YOUR_TOKEN
 
-# Serve HTML report in browser
-music-audit --ui --root /mnt/music --token YOUR_TOKEN
+# Open the last run's report in the browser (no scan)
+music-audit --view
+
+# …or a given report, --json output or --log audit log
+music-audit --view ~/.local/share/music-audit/2026.12.02.14.05-audit.json
 ```
+
+### Browser report
+
+Every run saves its report to `~/.local/share/music-audit/YYYY.MM.dd.HH.mm-audit.json`, and says where at the end. `music-audit --view` opens the newest one as an HTML page in the browser (written to `~/.cache/music-audit/report.html`; no server). A repair run (`--repair`, `--retag`, `--auto`) saves the scan it started from, marked **before repair**: the albums as they were before any fix. `--view <file>` opens a given report instead: a saved one, `--json` output, or an audit log from `--log` (also an old one). A log has no track counts, suggestions or Discogs hits, so the page has none either; a log several runs appended to shows the last run.
 
 ### What is sent to Discogs
 
@@ -94,8 +101,8 @@ Without an export, suggestions work as before.
 | `--repair`        | Interactive repair mode: Discogs first for albums without a release ID, then the issues        |
 | `--retag`         | Like `--repair`, and every album is offered Discogs tagging, also one with a release ID        |
 | `--auto`          | Like `--repair`, and the sure choices are taken unasked (see "Sure choices" below)             |
-| `--ui`            | Serve HTML report at `http://localhost:7171`                                                   |
-| `--json`          | Raw JSON output (incompatible with `--repair`/`--ui`)                                          |
+| `--view [<file>]` | Open the newest saved report (or `<file>`) in the browser, without scanning (see above)        |
+| `--json`          | Raw JSON output (incompatible with `--repair`)                                                 |
 | `--log[=<path>]`  | Append JSON Lines audit log (default: `~/.local/share/music-audit/YYYY.MM.dd.HH.mm-audit.log`) |
 | `--version`, `-v` | The commit this checkout runs, its branch and date: `a94e58a (main, 2026-11-25)`               |
 
@@ -103,7 +110,7 @@ Without `--repair`/`--retag` the audit only reads: nothing in the library is wri
 
 ## Skipping folders (`.ignore-music-audit`)
 
-A folder holding a file named `.ignore-music-audit` is left alone, with everything below it: no checks, no Discogs lookup, no repair or retag prompt, nothing written. Put it in an album, a disc folder, an artist folder (all its albums) or higher. It works in every mode (report, `--json`, `--ui`, `--repair`, `--retag`, `--auto`), also when `--root` is the marked folder or inside one: then music-audit prints `skipped: <folder>: <reason>` and stops. Delete the file to audit or retag the folder again.
+A folder holding a file named `.ignore-music-audit` is left alone, with everything below it: no checks, no Discogs lookup, no repair or retag prompt, nothing written. Put it in an album, a disc folder, an artist folder (all its albums) or higher. It works in every mode (report, `--json`, `--view`, `--repair`, `--retag`, `--auto`), also when `--root` is the marked folder or inside one: then music-audit prints `skipped: <folder>: <reason>` and stops. Delete the file to audit or retag the folder again.
 
 The file's first line is the reason (it may be empty); the rest is not read. The report lists every skipped folder with its reason in a `SKIPPED` section, and `--json` has them in `skipped: [{ "path", "skipped": true, "reason" }]` next to `audits`, with `summary.foldersSkipped`. `--log` writes a `skipped` event per folder.
 
@@ -273,6 +280,7 @@ Logs go to `~/.local/share/music-audit/`:
 
 - `YYYY.MM.dd.HH.mm-repair.log` — JSON Lines repair log (every fix attempt, crash-safe); always written in repair mode
 - `YYYY.MM.dd.HH.mm-audit.log` — JSON Lines audit log (albums scanned, issues found, summary); only with `--log`
+- `YYYY.MM.dd.HH.mm-audit.json` — the run's report, for `--view`; always written (a repair run's marked "before repair")
 
 After Discogs tagging, an `info.txt` is written to the album folder with artist, tracklist, personnel, and durations, ending in fixed lines for scripts:
 

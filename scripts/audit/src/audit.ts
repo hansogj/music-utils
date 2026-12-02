@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 
@@ -11,9 +10,9 @@ import { AuditLogger } from './logger.js';
 import { LiveProgress } from './progress.js';
 import { AuditStream, runRepair } from './repair.js';
 import { printReport } from './report.js';
-import { serveReport } from './server.js';
 import type { AlbumAudit, AlbumLayout, AuditReport, Severity, SkippedFolder } from './types.js';
 import { auditVersion } from './version.js';
+import { runFilePath, saveReport, viewReport } from './view.js';
 import { IGNORE_MARKER, walkLibrary } from './walk.js';
 
 // ---------------------------------------------------------------------------
@@ -34,16 +33,6 @@ function getArg(args: string[], flag: string): string | undefined {
 
 function hasFlag(args: string[], flag: string): boolean {
   return args.includes(`--${flag}`);
-}
-
-function auditLogPath(suffix: string): string {
-  const now = new Date();
-  const yyyy = String(now.getFullYear());
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const hh = String(now.getHours()).padStart(2, '0');
-  const min = String(now.getMinutes()).padStart(2, '0');
-  return path.join(os.homedir(), '.local', 'share', 'music-audit', `${yyyy}.${mm}.${dd}.${hh}.${min}-${suffix}.log`);
 }
 
 // ---------------------------------------------------------------------------
@@ -89,6 +78,29 @@ async function goOffline(): Promise<boolean> {
   }
 }
 
+// Every run saves its report (a repair run's: the scan, before any fix) for --view.
+// Returns the line to print: a repair run prints it after the prompts, not between them.
+async function saveRunReport(report: AuditReport): Promise<string> {
+  const file = runFilePath('audit', 'json');
+  try {
+    await saveReport(report, file);
+    return `Report saved: ${file}  (music-audit --view opens it)\n`;
+  } catch (err) {
+    return `Report not saved (${err instanceof Error ? err.message : err})\n`;
+  }
+}
+
+function runReport(root: string, audits: AlbumAudit[], skipped: SkippedFolder[], beforeRepair: boolean): AuditReport {
+  return {
+    root,
+    date: new Date().toISOString().slice(0, 10),
+    ...(beforeRepair ? { beforeRepair } : {}),
+    audits,
+    skipped,
+    summary: buildSummary(audits, skipped),
+  };
+}
+
 async function main() {
   // pnpm run audit -- --root ... injects a bare '--' into argv; strip it
   const args = process.argv.slice(2).filter((a) => a !== '--');
@@ -124,8 +136,11 @@ Options:
   --auto              Like --repair, and the sure choices are taken unasked: an album whose
                       top Discogs hit is a 100% match with as many tracks (not a disc folder)
                       is tagged with every prompt's default; the Discogs cover is set
-  --ui                Serve audit report as HTML in browser at http://localhost:7171
-  --json              Output raw JSON instead of formatted report (incompatible with --repair/--ui)
+  --view [<file>]     Open a saved report in the browser, without scanning: the newest in
+                      ~/.local/share/music-audit/, or <file> (a saved report, --json output
+                      or a --log audit log). Every run saves its report there
+                      (YYYY.MM.dd.HH.mm-audit.json); a repair run's is marked "before repair"
+  --json              Output raw JSON instead of formatted report (incompatible with --repair)
   --log[=<path>]      Append structured JSON Lines audit log (default: ~/.local/share/music-audit/YYYY.MM.dd.HH.mm-audit.log)
 
 Report mode (no --repair/--retag) only reads; it never writes to the library.
@@ -149,17 +164,22 @@ Examples:
     return;
   }
 
+  if (hasFlag(args, 'view') || args.some((a) => a.startsWith('--view='))) {
+    const { source, htmlPath } = await viewReport(getArg(args, 'view'));
+    process.stderr.write(`Report: ${source}\nOpened: ${htmlPath}\n`);
+    return;
+  }
+
   const root = path.resolve(getArg(args, 'root') ?? process.cwd());
   const token = getArg(args, 'token') || process.env['DISCOGS_TOKEN'] || undefined;
   const skipDiscogs = !token;
   const retagMode = hasFlag(args, 'retag');
   const autoMode = hasFlag(args, 'auto');
   const repairMode = hasFlag(args, 'repair') || retagMode || autoMode;
-  const uiMode = hasFlag(args, 'ui') && !repairMode;
-  const jsonOutput = hasFlag(args, 'json') && !repairMode && !uiMode;
+  const jsonOutput = hasFlag(args, 'json') && !repairMode;
   const checkYears =
     !hasFlag(args, 'no-check-years') && (hasFlag(args, 'check-years') || envFlag('MUSIC_AUDIT_CHECK_YEARS'));
-  const logPath = getArg(args, 'log') ?? (hasFlag(args, 'log') ? auditLogPath('audit') : undefined);
+  const logPath = getArg(args, 'log') ?? (hasFlag(args, 'log') ? runFilePath('audit', 'log') : undefined);
   const logger = logPath ? new AuditLogger(logPath) : undefined;
 
   try {
@@ -215,13 +235,14 @@ Examples:
         if (retagMode || audit.issues.length > 0 || (token && !audit.releaseId)) stream.push(audit);
       }
       stream.close();
+      return saveRunReport(runReport(root, allAudits, skipped, true));
     })();
 
     // After each fix the album is scanned again (no new Discogs search) so later issues
     // reflect the files as they are now, not as they were before the fix.
     const reaudit = (layout: AlbumLayout) => auditAlbum(layout, { ...repairOpts, search: false });
     await runRepair(stream, token, { retag: retagMode, auto: autoMode, reaudit });
-    await scanTask; // ensure scan finishes (may already be done)
+    process.stderr.write(await scanTask); // ensure scan finishes (may already be done)
 
     const summary = buildSummary(allAudits, skipped);
     await logger?.logSummary(summary);
@@ -238,20 +259,11 @@ Examples:
     const issues = audits.reduce((s, a) => s + a.issues.length, 0);
     process.stderr.write(`  ✓  ${total} album(s) scanned${skippedNote} — ${issues} issue(s) found\n`);
 
-    const summary = buildSummary(audits, skipped);
-    await logger?.logSummary(summary);
+    const report = runReport(root, audits, skipped, false);
+    await logger?.logSummary(report.summary);
+    process.stderr.write(await saveRunReport(report));
 
-    const report: AuditReport = {
-      root,
-      date: new Date().toISOString().slice(0, 10),
-      audits,
-      skipped,
-      summary,
-    };
-
-    if (uiMode) {
-      serveReport(report);
-    } else if (jsonOutput) {
+    if (jsonOutput) {
       console.log(JSON.stringify(report, null, 2));
     } else {
       printReport(report);
