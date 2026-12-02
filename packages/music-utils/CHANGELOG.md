@@ -1,5 +1,11 @@
 # @hansogj/music-utils
 
+## 2.3.4
+
+### Patch Changes
+
+- 55a3297: Bash completion for `music-utils audit`: `--view` (opens a saved music-audit report in the browser) instead of the removed `--ui`.
+
 ## 2.3.3
 
 ### Patch Changes
