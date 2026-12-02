@@ -1,5 +1,11 @@
 # @hansogj/music-utils
 
+## 2.3.5
+
+### Patch Changes
+
+- 30924fc: Bash completion: paths with spaces or `&` (`Simon\ ` + Tab) complete as they do for `ls`, and `music-utils audit` completes `--auto`, `--no-covers`, `--log <file>` and `--root=<dir>`.
+
 ## 2.3.4
 
 ### Patch Changes
