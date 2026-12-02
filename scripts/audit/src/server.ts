@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import http from 'node:http';
+import path from 'node:path';
 
 import type { AlbumAudit, AuditReport, DiscogsSearchResult, Issue, Severity } from './types.js';
-import { albumLocation } from './walk.js';
+import { albumLocation, IGNORE_MARKER } from './walk.js';
 
 const PORT = 7171;
 
@@ -58,6 +59,21 @@ function renderSection(severity: Severity, audits: AlbumAudit[]): string {
     </section>`;
 }
 
+function renderSkipped({ root, skipped }: AuditReport): string {
+  if (skipped.length === 0) return '';
+  const rows = skipped
+    .map((s) => {
+      const reason = s.reason ? ` <span class="reason">· ${esc(s.reason)}</span>` : '';
+      return `<li>${esc(path.relative(root, s.path) || s.path)}${reason}</li>`;
+    })
+    .join('');
+  return `
+    <section class="skipped">
+      <h2>SKIPPED (${IGNORE_MARKER}) — ${skipped.length} folder(s)</h2>
+      <ul>${rows}</ul>
+    </section>`;
+}
+
 function buildHtml(report: AuditReport): string {
   const { summary } = report;
   const { SEVERE, HIGH, MODERATE } = summary.issuesBySeverity;
@@ -105,6 +121,9 @@ section.moderate h2{color:#58a6ff;border-color:#58a6ff}
 .discogs a:hover{text-decoration:underline}
 .genre{color:#8b949e;font-size:.8rem;margin-left:.4rem}
 .clean{color:#3fb950;margin-top:1.5rem;font-size:1rem}
+section.skipped h2{color:#8b949e;border-color:#30363d}
+section.skipped ul{list-style:none;line-height:1.6}
+.reason{color:#8b949e}
 </style>
 </head>
 <body>
@@ -112,7 +131,7 @@ section.moderate h2{color:#58a6ff;border-color:#58a6ff}
 <div class="meta">
   Root: ${esc(report.root)}<br>
   Date: ${esc(report.date)}<br>
-  ${summary.albumsScanned} albums · ${summary.tracksScanned} tracks · ${summary.albumsWithIssues} with issues
+  ${summary.albumsScanned} albums · ${summary.tracksScanned} tracks · ${summary.albumsWithIssues} with issues${summary.foldersSkipped > 0 ? ` · ${summary.foldersSkipped} skipped` : ''}
 </div>
 <div class="counts">
   <span class="severe">${SEVERE} severe</span>
@@ -122,6 +141,7 @@ section.moderate h2{color:#58a6ff;border-color:#58a6ff}
 ${renderSection('SEVERE', report.audits)}
 ${renderSection('HIGH', report.audits)}
 ${renderSection('MODERATE', report.audits)}
+${renderSkipped(report)}
 ${clean ? '<p class="clean">✓ No issues found — library looks clean!</p>' : ''}
 </body>
 </html>`;

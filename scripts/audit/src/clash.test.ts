@@ -60,7 +60,7 @@ describe('setAside', () => {
   it('is not part of the library walk', async () => {
     await album('D/The Doors/1999 Essential Rarities', { '01 - Hello.mp3': '{}' });
     await album('_duplicates/D/The Doors/1999 Essential Rarities', { '01 - Hello.mp3': '{}' });
-    expect((await walkLibrary(root)).map((l) => l.albumPath)).toEqual([
+    expect((await walkLibrary(root)).layouts.map((l) => l.albumPath)).toEqual([
       path.join(root, 'D/The Doors/1999 Essential Rarities'),
     ]);
   });

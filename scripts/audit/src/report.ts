@@ -1,7 +1,10 @@
+import path from 'node:path';
+
 import chalk from 'chalk';
 
 import { termLink } from './term-link.js';
 import type { AlbumAudit, AuditReport, Issue, Severity } from './types.js';
+import { IGNORE_MARKER } from './walk.js';
 import { albumLocation } from './walk.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -83,6 +86,17 @@ function section(severity: Severity, audits: AlbumAudit[]): void {
   }
 }
 
+// Folders with the .ignore-music-audit marker: every one, with its reason.
+function skippedSection({ root, skipped }: AuditReport): void {
+  if (skipped.length === 0) return;
+  console.log(chalk.dim(`\n⏭  SKIPPED (${IGNORE_MARKER})  —  ${skipped.length} folder(s)`));
+  console.log(chalk.dim('─'.repeat(60)));
+  for (const s of skipped) {
+    const where = path.relative(root, s.path) || s.path;
+    console.log(`  ${where}${s.reason ? chalk.dim(`  ·  ${s.reason}`) : ''}`);
+  }
+}
+
 const DS_AUDIO_ENRICHMENT = `
 ${chalk.bold.white('DS AUDIO ENRICHMENT  (Synology Audio Station 6.5.7)')}
 ${'─'.repeat(60)}
@@ -127,7 +141,8 @@ export function printReport(report: AuditReport): void {
   console.log(`  Root : ${chalk.cyan(report.root)}`);
   console.log(`  Date : ${report.date}`);
   console.log(
-    `  Albums scanned: ${summary.albumsScanned}  |  tracks: ${summary.tracksScanned}  |  with issues: ${summary.albumsWithIssues}`,
+    `  Albums scanned: ${summary.albumsScanned}  |  tracks: ${summary.tracksScanned}  |  with issues: ${summary.albumsWithIssues}` +
+      (summary.foldersSkipped > 0 ? `  |  skipped: ${summary.foldersSkipped}` : ''),
   );
 
   const { SEVERE, HIGH, MODERATE } = summary.issuesBySeverity;
@@ -138,6 +153,7 @@ export function printReport(report: AuditReport): void {
   section('SEVERE', report.audits);
   section('HIGH', report.audits);
   section('MODERATE', report.audits);
+  skippedSection(report);
 
   if (SEVERE + HIGH + MODERATE === 0) {
     console.log(chalk.green.bold('\n  ✓ No issues found — library looks clean!'));
@@ -148,6 +164,7 @@ export function printReport(report: AuditReport): void {
   console.log(`  Albums scanned    : ${summary.albumsScanned}`);
   console.log(`  Tracks scanned    : ${summary.tracksScanned}`);
   console.log(`  Albums with issues: ${summary.albumsWithIssues}`);
+  if (summary.foldersSkipped > 0) console.log(`  Folders skipped   : ${summary.foldersSkipped}`);
   console.log(`  ${chalk.red.bold('Severe')}            : ${SEVERE}`);
   console.log(`  ${chalk.yellow.bold('High')}              : ${HIGH}`);
   console.log(`  ${chalk.cyan('Moderate')}          : ${MODERATE}`);

@@ -101,6 +101,14 @@ Without an export, suggestions work as before.
 
 Without `--repair`/`--retag` the audit only reads: nothing in the library is written.
 
+## Skipping folders (`.ignore-music-audit`)
+
+A folder holding a file named `.ignore-music-audit` is left alone, with everything below it: no checks, no Discogs lookup, no repair or retag prompt, nothing written. Put it in an album, a disc folder, an artist folder (all its albums) or higher. It works in every mode (report, `--json`, `--ui`, `--repair`, `--retag`, `--auto`), also when `--root` is the marked folder or inside one: then music-audit prints `skipped: <folder>: <reason>` and stops. Delete the file to audit or retag the folder again.
+
+The file's first line is the reason (it may be empty); the rest is not read. The report lists every skipped folder with its reason in a `SKIPPED` section, and `--json` has them in `skipped: [{ "path", "skipped": true, "reason" }]` next to `audits`, with `summary.foldersSkipped`. `--log` writes a `skipped` event per folder.
+
+Uses: albums another library covers (beet-builder writes `beet-builder: covered by smiley <path>` into them, and removes the file when the pair is released), and albums kept as they are on purpose (two editions, own cover scans, a deliberately incomplete rip). In repair, `[i] Skip and ignore` writes one for you (below).
+
 ## Repair mode
 
 `--repair` (or `--retag`, which implies repair) walks album-by-album through issues and offers automated fixes.
@@ -111,7 +119,7 @@ Without `--repair`/`--retag` the audit only reads: nothing in the library is wri
   No Discogs release ID yet — tag from Discogs first:
   [1] Tag from Discogs release ID (suggested: 4565937 — Sacred Baboon, CD, 92% match)
   [2] Paste the tracklist (one line per track; artist, album and year from the folder)
-  [d] Deeper search   [f] Fix the 3 issue(s) one by one   [s] Skip album   [o] Start album over   [q] Quit repair
+  [d] Deeper search   [f] Fix the 3 issue(s) one by one   [s] Skip album   [i] Skip and ignore   [o] Start album over   [q] Quit repair
 ```
 
 The suggestion is the search hit whose track titles best match the files. A digital release (CD, CDr, SACD, DVD-Audio or a download, `File`) comes before vinyl when its match is at most 5 points lower: the library holds digital versions, and an LP's sides, track splits or missing bonus tracks fit them less well. When none of the first three hits is digital, the first one among the top five is compared too. The album table and the release list show each hit's format, and mark the suggested hit with ★.
@@ -175,20 +183,21 @@ After each fix the album is scanned again, so the next issue shown matches the f
 
 ### Prompt keys
 
-| Key     | Where                   | Does                                                                                                     |
-| ------- | ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| Enter   | issue menu              | the first action, `[1]`                                                                                  |
-| `1`–`9` | issue menu              | that action                                                                                              |
-| `d`     | issue menu              | tag the whole album from a Discogs release you choose                                                    |
-| `f`     | Discogs first           | go on to the album's issues one by one, without tagging                                                  |
-| `s`     | Discogs first           | skip the album (offers a bracket, below)                                                                 |
-| `l`     | issue menu              | list the album's files                                                                                   |
-| `s`     | issue menu              | skip this issue; the first skip in an album offers to add a bracket to its folder name (below)           |
-| `o`     | any prompt              | start this album over (below)                                                                            |
-| `q`     | any prompt              | quit repair, after `Quit repair? [Y/n]` (`n` goes back to the prompt); also Ctrl+C (twice quits at once) |
-| `b`     | release ID prompt       | browse the search results; Esc goes back to the issue menu                                               |
-| `n`     | disc pairing            | start the disc at another release track                                                                  |
-| `r`     | after an album's issues | go through the ones not fixed again (Enter goes on to the next album)                                    |
+| Key     | Where                                              | Does                                                                                                                                                                                                   |
+| ------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Enter   | issue menu                                         | the first action, `[1]`                                                                                                                                                                                |
+| `1`–`9` | issue menu                                         | that action                                                                                                                                                                                            |
+| `d`     | issue menu                                         | tag the whole album from a Discogs release you choose                                                                                                                                                  |
+| `f`     | Discogs first                                      | go on to the album's issues one by one, without tagging                                                                                                                                                |
+| `s`     | Discogs first                                      | skip the album (offers a bracket, below)                                                                                                                                                               |
+| `l`     | issue menu                                         | list the album's files                                                                                                                                                                                 |
+| `s`     | issue menu                                         | skip this issue; the first skip in an album offers to add a bracket to its folder name (below)                                                                                                         |
+| `i`     | Discogs first, issue menu, after an album's issues | skip and ignore the album: writes `.ignore-music-audit` (`music-audit: ignored by hand <date>`), so later runs skip it; ends the album, a pending folder rename is dropped, fixes already written stay |
+| `o`     | any prompt                                         | start this album over (below)                                                                                                                                                                          |
+| `q`     | any prompt                                         | quit repair, after `Quit repair? [Y/n]` (`n` goes back to the prompt); also Ctrl+C (twice quits at once)                                                                                               |
+| `b`     | release ID prompt                                  | browse the search results; Esc goes back to the issue menu                                                                                                                                             |
+| `n`     | disc pairing                                       | start the disc at another release track                                                                                                                                                                |
+| `r`     | after an album's issues                            | go through the ones not fixed again (Enter goes on to the next album)                                                                                                                                  |
 
 **A bracket after a skip.** Skipping often means Discogs doesn't know the album, for instance a bootleg. The first time you skip an issue in an album (also the album, at the Discogs first step), you can note that in the folder name:
 

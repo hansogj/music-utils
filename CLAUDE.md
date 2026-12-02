@@ -120,7 +120,8 @@ scripts/audit/src/
   walk.ts         — walkLibrary(): crawls up to 10 levels below --root; a folder with
                     tracks is an album, its parent the artist, the one above a letter
                     or group dir (e.g. country). --root may be an album, artist or above.
-                    Skips HOLDING_DIR (_duplicates)
+                    Skips HOLDING_DIR (_duplicates) and folders with IGNORE_MARKER
+                    (.ignore-music-audit, also above --root): { layouts, skipped }; writeIgnoreMarker()
   tags.ts         — readFlacTags() / readMp3Tags() via metaflac / id3v2 -l
   discogs.ts      — searchDiscogs() (+ matchScore(), per disc for a disc folder),
                     fetchRelease(), fetchMaster(), fetchOriginalYear(), parseDiscogsRef(),
@@ -279,6 +280,7 @@ scripts/audit/src/
 - **Split disc folders**: Discogs tagging uses only the folder's disc (see disc-split.ts); a master entered for a disc folder resolves to a CD version with that many discs (`pickMasterVersion()`); suites (index entries with sub-tracks) follow `flattenTracklist()` / `fitTracklist()` (below)
 - **File renames**: after Discogs tagging, preview + apply renames to `NN - Title.ext`, also in a `(Disc n∕m)` folder (`dDtNN - Title.ext` only when one folder holds the files of several discs) to prevent NAME_TAG_MISMATCH on next audit run
 - **`--auto`**: implies `--repair`; sure choices unasked. Discogs first: `autoRelease()` (discogs-action.ts: ★ hit rounds to 100%, `trackCount` = audio files, no release ID, not a disc folder) → `run({ releaseId })` inside `withAuto()`: only prompts that pass `ask()` an `auto` answer are answered (artist Enter, title/year Y, rename summary Enter, Apply renames y); count warning, pairing, clash, disc slice still ask. Issues: `RepairAction.auto` on `[1]` runs it without the menu (covers.ts: the album's master cover, else release cover; a sibling/local image that matches Discogs; COVER_FILES_DIFFER's Discogs file when only one is). Log actions get ` (auto)`
+- **`.ignore-music-audit`** (walk.ts `IGNORE_MARKER`): a folder holding it, or one above it (also above `--root`), is skipped in every mode: not entered, so no checks, Discogs or writes. First line = reason. Listed in the report's SKIPPED section, `--ui`, `--json` (`skipped` array, `summary.foldersSkipped`), `--log` (`skipped` events). `--root` inside one: `skipped: <folder>: <reason>` and exit 0. beet-builder writes it into albums smiley covers. Repair's `[i] Skip and ignore` (Discogs first, issue menu, end-of-album prompt) throws `IgnoreSignal`: `repairAlbum()` drops the pending folder rename, writes `music-audit: ignored by hand <date>`, logs `IGNORE`
 - **`--retag`**: implies `--repair`; visits all albums including those that already pass, each opening with the Discogs-first step (its own release ID suggested)
 - **Release ID parsing**: accepts `4565937`, `r4565937`, `[r4565937]`, full Discogs release URLs, and master IDs (`m1439`, `[m1439]`, master URLs), which resolve to the master's main release (for a disc folder: `pickMasterVersion()`)
 - **Disc set release**: in a disc folder whose sibling was tagged already, the Discogs action first asks "Use the same release ID [rN] as Disc k? [Y/n]" (`siblingWithRelease()`); a no drops that ID from the suggestion. After a yes, `askSetAux()` offers keep / Disc k's brackets / type new when they differ (minus the set's old-year bracket); the first skip in such a folder asks the same instead of the plain bracket editor

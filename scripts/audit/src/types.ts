@@ -77,12 +77,21 @@ export interface AlbumAudit {
   releaseId?: string;
 }
 
+// A folder with the .ignore-music-audit marker (walk.ts): not audited, nor anything below it.
+export interface SkippedFolder {
+  path: string;
+  skipped: true;
+  reason: string; // the marker's first line ('' when empty)
+}
+
 export interface AuditReport {
   root: string;
   date: string;
   audits: AlbumAudit[];
+  skipped: SkippedFolder[];
   summary: {
     albumsScanned: number;
+    foldersSkipped: number;
     tracksScanned: number;
     albumsWithIssues: number;
     issuesBySeverity: Record<Severity, number>;
