@@ -20,9 +20,39 @@ export interface DiscogsRawTrack {
   part?: string;
 }
 
+const DISAMBIGUATION = /\s*\(\d+\)\s*$/;
+
 /** Drops a Discogs disambiguation suffix: "Dave Greenslade (2)" → "Dave Greenslade". */
 export function cleanArtistName(name: string): string {
-  return name.replace(/\s*\(\d+\)\s*$/, '').trim();
+  return name.replace(DISAMBIGUATION, '').trim();
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A title with the credited artists' Discogs names in it, without their disambiguation
+ * suffix: "SBB (3) Pamięć" with artist "SBB (3)" → "SBB Pamięć". Only those names lose it:
+ * any other "(n)" in the title stays ("Symphony (2)", "SBB (4)").
+ * @param artistNames The artists' names as Discogs gives them, suffix included.
+ */
+export function cleanTitleArtists(title: string, artistNames: Array<string | undefined>): string {
+  return artistNames
+    .filter((name): name is string => !!name && DISAMBIGUATION.test(name))
+    .map((name) => name.trim())
+    .reduce((t, name) => t.replace(new RegExp(escapeRegExp(name), 'g'), cleanArtistName(name)), title);
+}
+
+/** The tracklist with cleanTitleArtists() on every title, a suite's parts included. */
+export function cleanTracklistArtists<T extends DiscogsRawTrack>(
+  tracklist: T[],
+  artistNames: Array<string | undefined>,
+): T[] {
+  const clean = <U extends DiscogsRawTrack>(t: U): U => ({
+    ...t,
+    ...(t.title ? { title: cleanTitleArtists(t.title, artistNames) } : {}),
+    ...(t.sub_tracks ? { sub_tracks: t.sub_tracks.map(clean) } : {}),
+  });
+  return tracklist.map(clean);
 }
 
 /**

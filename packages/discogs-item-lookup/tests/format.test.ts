@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanArtistName,
+  cleanTitleArtists,
+  cleanTracklistArtists,
   fitTracklist,
   flattenTracklist,
   formatInfoTxt,
@@ -13,6 +15,47 @@ describe('cleanArtistName', () => {
   it("drops Discogs' (n) suffix", () => {
     expect(cleanArtistName('Dave Greenslade (2)')).toBe('Dave Greenslade');
     expect(cleanArtistName('Area')).toBe('Area');
+  });
+});
+
+describe('cleanTitleArtists', () => {
+  it("drops the (n) of a credited artist's name in the title", () => {
+    expect(cleanTitleArtists('SBB (3) Pamięć', ['SBB (3)'])).toBe('SBB Pamięć');
+    expect(cleanTitleArtists('Live: SBB (3) And SBB (3)', ['SBB (3)'])).toBe('Live: SBB And SBB');
+  });
+
+  it('keeps any other (n)', () => {
+    expect(cleanTitleArtists('Symphony (2)', ['SBB (3)'])).toBe('Symphony (2)');
+    expect(cleanTitleArtists('SBB (4) Live', ['SBB (3)'])).toBe('SBB (4) Live');
+    expect(cleanTitleArtists('Area (2)', ['Area'])).toBe('Area (2)');
+  });
+
+  it('takes names with regex characters literally', () => {
+    expect(cleanTitleArtists('A.B.C. (2) Hits', ['A.B.C. (2)', undefined])).toBe('A.B.C. Hits');
+    expect(cleanTitleArtists('AxBxC (2) Hits', ['A.B.C. (2)'])).toBe('AxBxC (2) Hits');
+  });
+});
+
+describe('cleanTracklistArtists', () => {
+  it("cleans every title, a suite's parts included", () => {
+    const tracklist = [
+      { position: '1', title: 'SBB (3) Theme', type_: 'track' },
+      {
+        position: '',
+        title: 'Suite SBB (3)',
+        type_: 'index',
+        sub_tracks: [{ position: '2', title: 'SBB (3) Part', type_: 'track' }],
+      },
+    ];
+    expect(cleanTracklistArtists(tracklist, ['SBB (3)'])).toEqual([
+      { position: '1', title: 'SBB Theme', type_: 'track' },
+      {
+        position: '',
+        title: 'Suite SBB',
+        type_: 'index',
+        sub_tracks: [{ position: '2', title: 'SBB Part', type_: 'track' }],
+      },
+    ]);
   });
 });
 

@@ -86,6 +86,11 @@ describe('collectionFromCsv', () => {
     expect([c.has(11), c.has(12), c.has(13)]).toEqual([true, false, true]);
   });
 
+  it("drops the artist's Discogs number from the title too", () => {
+    const c = collectionFromCsv(csv(row('SBB (3)', 'SBB (3) Pamięć', 'CD, Album', 31)));
+    expect(c.releases[0]).toMatchObject({ artist: 'SBB', title: 'SBB Pamięć' });
+  });
+
   it('reads an export that starts with a byte order mark', () => {
     expect(collectionFromCsv('﻿' + csv(row('A', 'B', 'CD', 1))).has(1)).toBe(true);
   });
