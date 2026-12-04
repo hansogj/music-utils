@@ -1,5 +1,11 @@
 # @hansogj/discogs-item-lookup
 
+## 1.8.0
+
+### Minor Changes
+
+- f4478f5: Album and track titles that contain a credited artist's Discogs name lose its disambiguation number, as the artist name does: "SBB (3) Pamięć" by "SBB (3)" becomes "SBB Pamięć". Any other "(n)" in a title stays. New exports in `format`: `cleanTitleArtists()` and `cleanTracklistArtists()`; `lookupRelease()` (used by `mu rip`) applies them.
+
 ## 1.7.0
 
 ### Minor Changes
