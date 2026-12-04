@@ -20,6 +20,7 @@ import {
   resetDiscogsCaches,
   resolveReleaseId,
   searchDiscogs,
+  searchTitle,
   withOwnedReleases,
 } from './discogs.js';
 import type { DiscogsSearchResult } from './types.js';
@@ -30,6 +31,18 @@ const RESPONSES: Record<string, unknown> = {
   '/releases/500': { title: 'Bootleg', year: 1995, tracklist: [] },
   '/releases/600': { title: 'Unknown master year', year: 2001, master_id: 6000, tracklist: [] },
   '/masters/6000': { year: 0, main_release: 600 },
+  // SBB (3): the artist's Discogs name in the titles.
+  '/releases/828241': {
+    title: 'SBB (3) Pamięć',
+    year: 1976,
+    master_id: 8282,
+    artists: [{ name: 'SBB (3)', id: 3 }],
+    tracklist: [
+      { position: 'A', title: 'SBB (3) Theme', type_: 'track' },
+      { position: 'B', title: 'Symphony (2)', type_: 'track' },
+    ],
+  },
+  '/masters/8282': { title: 'SBB (3) Pamięć', year: 1976, main_release: 828241 },
   // Yessongs: master → 3×LP main release; CD versions 3-disc (skipped), 2×CD 7+6, 2×CD 8+5.
   '/masters/35063': { title: 'Yessongs', year: 1973, main_release: 8304347 },
   '/masters/35063/versions': { versions: [{ id: 901 }, { id: 902 }, { id: 903 }] },
@@ -105,6 +118,26 @@ describe('fetchRelease', () => {
 
   it('falls back to the release year when the master year is unknown (0)', async () => {
     expect((await fetchRelease('600', 'token')).year).toBe('2001');
+  });
+
+  it("drops the artist's (n) from the album and track titles, and only that one", async () => {
+    const release = await fetchRelease('828241', 'token');
+    expect(release.artists).toEqual(['SBB']);
+    expect(release.title).toBe('SBB Pamięć');
+    expect(release.releaseTitle).toBe('SBB Pamięć');
+    expect(release.tracklist.map((t) => t.title)).toEqual(['SBB Theme', 'Symphony (2)']);
+    expect(release.rawTracklist?.[0].title).toBe('SBB Theme');
+  });
+});
+
+describe('searchTitle', () => {
+  it.each([
+    ['SBB (3) - SBB (3) Pamięć', 'SBB - SBB Pamięć'],
+    ['SBB (3) - Symphony (2)', 'SBB - Symphony (2)'],
+    ['Yes - Fragile', 'Yes - Fragile'],
+    ['Nucleus (3)', 'Nucleus'],
+  ])('%s → %s', (input, expected) => {
+    expect(searchTitle(input)).toBe(expected);
   });
 });
 

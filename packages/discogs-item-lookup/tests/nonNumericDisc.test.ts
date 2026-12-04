@@ -40,4 +40,28 @@ describe('lookupRelease (non-numeric disc positions)', () => {
     expect(result.discs[0].tracks[0].title).toBe('Alpha');
     expect(result.discs[0].tracks[1].title).toBe('Beta');
   });
+
+  it("drops the credited artist's (n) from the album and track titles", async () => {
+    const artists = [{ name: 'SBB (3)', id: 1 }];
+    const mockRelease = {
+      id: 828241,
+      title: 'SBB (3) Pamięć',
+      artists,
+      tracklist: [{ position: 'A', title: 'SBB (3) Theme', type_: 'track' }],
+      master_id: 99,
+      year: 1976,
+    };
+    const original = await vi.importActual('../src/core/api-client');
+    vi.doMock('../src/core/api-client', () => ({
+      ...original,
+      fetchRelease: () => Promise.resolve(mockRelease),
+      fetchMaster: () => Promise.resolve({ id: 99, year: 1976, title: 'SBB (3) Pamięć', artists }),
+    }));
+    const { lookupRelease } = await import('../src/index');
+    const result = await lookupRelease({ releaseId: '828241' });
+    expect(result.artists).toEqual(['SBB']);
+    expect(result.title).toBe('SBB Pamięć');
+    expect(result.releaseTitle).toBe('SBB Pamięć');
+    expect(result.tracklist[0].title).toBe('SBB Theme');
+  });
 });

@@ -3,7 +3,14 @@ import { fetchRelease, fetchMaster } from './core/api-client';
 import { parseDiscogsId } from './core/sanitizer';
 import { getToken } from './core/config';
 import { DiscogsApiError } from './errors';
-import { cleanArtistName, fitTracklist, flattenTracklist, joinArtistCredit } from './format';
+import {
+  cleanArtistName,
+  cleanTitleArtists,
+  cleanTracklistArtists,
+  fitTracklist,
+  flattenTracklist,
+  joinArtistCredit,
+} from './format';
 import type { DiscogsCredit } from './format';
 import type { DiscogsTrack, LookupResult, LookupTrack } from './types';
 
@@ -64,7 +71,10 @@ export async function lookupRelease(options: LookupReleaseOptions): Promise<Look
     typeof discFilter === 'number' ? all.filter((d) => d.disc === discFilter) : all;
   // Headings are dropped; a suite is one track or several, as Discogs numbers its parts,
   // or as fits `trackCount`.
-  const raw = release.tracklist || [];
+  // Titles lose the credited artists' "(n)" ("SBB (3) Pamięć" → "SBB Pamięć"), as the names do.
+  const rawArtistNames = [...(release.artists ?? []), ...(master?.artists ?? [])].map((a) => a.name);
+  const cleanTitle = (title: string) => cleanTitleArtists(title, rawArtistNames);
+  const raw = cleanTracklistArtists(release.tracklist || [], rawArtistNames);
   const flat =
     trackCount === undefined
       ? flattenTracklist(raw)
@@ -87,8 +97,8 @@ export async function lookupRelease(options: LookupReleaseOptions): Promise<Look
     artists,
     ...(release.artists && release.artists.length > 1 ? { artistCredit: joinArtistCredit(release.artists) } : {}),
     // Album title and year come from the master (the original album) when there is one.
-    title: master?.title ?? release.title,
-    releaseTitle: release.title,
+    title: cleanTitle(master?.title ?? release.title),
+    releaseTitle: cleanTitle(release.title),
     totalDiscs,
     discs,
     tracklist,

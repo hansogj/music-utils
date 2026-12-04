@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { cleanTitleArtists } from '@hansogj/discogs-item-lookup/format';
+
 import { userHome } from './env.js';
 
 // The user's Discogs collection, from the CSV export Discogs offers (Collection → Export):
@@ -75,7 +77,7 @@ export function collectionFromCsv(text: string): Collection {
     byId.set(releaseId, {
       releaseId,
       artist: withoutDiscogsNumber(r[artist] ?? ''),
-      title: (r[title] ?? '').trim(),
+      title: cleanTitleArtists((r[title] ?? '').trim(), [r[artist], ...(r[artist] ?? '').split(/\s*,\s*/)]),
       format: formatParts(r[format] ?? '').find((p) => DIGITAL_FORMATS.has(p)) ?? '',
       ...(year && year !== '0' ? { year } : {}),
     });

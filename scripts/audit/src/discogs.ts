@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import {
   cleanArtistName,
+  cleanTitleArtists,
+  cleanTracklistArtists,
   type DiscogsRawTrack,
   fitTracklist,
   flattenTracklist,
@@ -118,8 +120,10 @@ export function fetchMaster(masterId: number, token: string): Promise<MasterInfo
             main_release?: number;
             images?: RawImage[];
             tracklist?: RawTrack[];
+            artists?: Array<{ name: string }>;
           }>,
       )
+      .then(withCleanTitles)
       .then((data) => ({
         id: masterId,
         title: data.title?.trim() || undefined,
@@ -282,14 +286,29 @@ interface RawRelease {
 const RELEASE_CACHE_SIZE = 200;
 const releaseCache = new Map<string, Promise<RawRelease>>();
 
+/**
+ * The title and track titles without the credited artists' Discogs "(n)"
+ * ("SBB (3) Pamięć" → "SBB Pamięć"), as the artist names are written.
+ */
+function withCleanTitles<T extends { title?: string; tracklist?: RawTrack[]; artists?: Array<{ name: string }> }>(
+  data: T,
+): T {
+  const names = (data.artists ?? []).map((a) => a.name);
+  return {
+    ...data,
+    ...(data.title ? { title: cleanTitleArtists(data.title, names) } : {}),
+    ...(data.tracklist ? { tracklist: cleanTracklistArtists(data.tracklist, names) } : {}),
+  };
+}
+
 function getRelease(releaseId: string, token: string): Promise<RawRelease> {
   let cached = releaseCache.get(releaseId);
   if (cached) {
     releaseCache.delete(releaseId); // re-insert: most recently used last
   } else {
-    cached = discogsGet(`${API}/releases/${releaseId}`, authHeaders(token)).then(
-      (res) => res.json() as Promise<RawRelease>,
-    );
+    cached = discogsGet(`${API}/releases/${releaseId}`, authHeaders(token))
+      .then((res) => res.json() as Promise<RawRelease>)
+      .then(withCleanTitles);
     const pending = cached;
     // Don't cache failures.
     pending.catch(() => releaseCache.get(releaseId) === pending && releaseCache.delete(releaseId));
@@ -476,6 +495,17 @@ async function scoreAndRank(
   return [...rankResults(scored), ...rankResults(rest)];
 }
 
+/**
+ * A search hit's "Artist - Title" without the artist's Discogs "(n)", in the title too:
+ * "SBB (3) - SBB (3) Pamięć" → "SBB - SBB Pamięć". Any other "(n)" stays.
+ */
+export function searchTitle(title: string): string {
+  const sep = title.indexOf(' - ');
+  if (sep < 0) return cleanArtistName(title);
+  const artist = title.slice(0, sep);
+  return `${cleanArtistName(artist)} - ${cleanTitleArtists(title.slice(sep + 3), [artist])}`;
+}
+
 export async function searchDiscogs(
   artist: string,
   albumFolder: string,
@@ -501,7 +531,7 @@ export async function searchDiscogs(
     .filter((r) => !isHiddenFormat(r))
     .map((r) => ({
       id: r.id,
-      title: r.title.replace(/\s*\(\d+\)(\s+-\s+|$)/, '$1'),
+      title: searchTitle(r.title),
       year: r.year,
       masterId: r.master_id,
       releaseUrl: `https://www.discogs.com/release/${r.id}`,
@@ -576,7 +606,14 @@ export async function fetchRelease(releaseId: string, token: string): Promise<Re
     year: master?.year ?? releaseYear,
     releaseYear,
     ...(data.master_id ? { masterId: data.master_id } : {}),
-    title: master?.title ?? data.title,
+    // The master's title is cleaned with the master's artists; the release's as well, in case
+    // they differ.
+    title: master?.title
+      ? cleanTitleArtists(
+          master.title,
+          (data.artists ?? []).map((a) => a.name),
+        )
+      : data.title,
     releaseTitle: data.title,
     // Strip Discogs disambiguation suffixes like " (2)" from artist names.
     artists: data.artists?.map((a) => cleanArtistName(a.name)),
@@ -778,7 +815,7 @@ export async function fetchArtistReleases(artistId: number, token: string, pages
         id: r.id,
         type: r.type,
         ...(r.main_release ? { mainRelease: r.main_release } : {}),
-        title: r.title?.trim() ?? '',
+        title: cleanTitleArtists(r.title?.trim() ?? '', [r.artist]),
         ...(r.year ? { year: String(r.year) } : {}),
         role: r.role ?? '',
         ...(r.format ? { format: r.format } : {}),
