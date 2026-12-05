@@ -33,6 +33,7 @@ import {
 } from './repair/prompt.js';
 import { AuditStream, type RepairEvent, type ScanProgress } from './repair/stream.js';
 import { tagFromPaste } from './repair/tagging.js';
+import { printFolderTree } from './repair/tree.js';
 import { type AlbumAudit, type AlbumLayout, type Issue } from './types.js';
 import { albumLocation, ignoredByHand, writeIgnoreMarker } from './walk.js';
 
@@ -237,25 +238,44 @@ async function discogsFirstStep(
       ),
     );
     const paste = 'Paste the tracklist (one line per track; artist, album and year from the folder)';
-    // Discogs first ([1], Enter) also without a search hit: the release ID is often known.
-    const choices: Array<[string, 'discogs' | 'paste']> = [
-      [found ? discogs.label : 'Enter a Discogs release ID', 'discogs'],
-      [paste, 'paste'],
-    ];
-    choices.forEach(([label], i) => console.log(`  [${i + 1}] ${label}`));
+    const { suggestion } = discogs;
     const fixOne = audit.issues.length > 0;
+    // One option a line. [1] tags from the suggested release without the release ID prompt;
+    // without a suggestion it is shown dimmed and [2] (a typed ID) is the default.
     console.log(
-      `  [d] Deeper search   ${fixOne ? `[f] Fix the ${audit.issues.length} issue(s) one by one   ` : ''}[s] Skip album   [i] Skip and ignore   [o] Start album over   [q] Quit repair`,
+      suggestion
+        ? `  [1] Tag from suggested Discogs release ID (suggested: ${suggestion.text})`
+        : chalk.dim('  [1] Tag from suggested Discogs release ID (no suggestion)'),
     );
-    const choice = (await ask('  Choice [1]: ')).toLowerCase() || '1';
+    [
+      `[2] ${suggestion ? 'Tag from different Discogs release ID' : 'Enter a Discogs release ID'}`,
+      '[d] Deeper search',
+      '[s] Skip album',
+      '[i] Skip and ignore',
+      `[l] List files in ${audit.layout.albumPath}`,
+      '[o] Start album over',
+      `[p] ${paste}`,
+      fixOne ? `[x] Fix the ${audit.issues.length} issue(s) one by one` : '',
+      '[q] Quit repair',
+    ]
+      .filter(Boolean)
+      .forEach((line) => console.log(`  ${line}`));
+    const fallback = suggestion ? '1' : '2';
+    const choice = (await ask(`  Choice [${fallback}]: `)).toLowerCase() || fallback;
     if (choice === 's') {
       await log('skipped album', 'skipped');
       return 'skip';
     }
     if (choice === 'i') throw new IgnoreSignal();
-    if (choice === 'f' && fixOne) return 'issues';
+    if (choice === 'x' && fixOne) return 'issues';
+    if (choice === 'l') {
+      await printFolderTree(audit.layout.albumPath);
+      continue;
+    }
     // [d]: the artist's Discogs releases ranked by these tracks, the pick tagged as [1] would.
-    const picked = choice === 'd' ? 'deeper' : choices[parseInt(choice, 10) - 1]?.[1];
+    const picked = ({ '1': suggestion ? 'suggested' : undefined, '2': 'typed', d: 'deeper', p: 'paste' } as const)[
+      choice as '1' | '2' | 'd' | 'p'
+    ];
     if (!picked) {
       console.log(chalk.dim('  Invalid choice.'));
       continue;
@@ -264,7 +284,7 @@ async function discogsFirstStep(
     try {
       const done =
         picked !== 'paste'
-          ? await discogs.run({ deeper: picked === 'deeper' })
+          ? await discogs.run({ deeper: picked === 'deeper', suggested: picked === 'suggested' })
           : (await tagFromPaste(audit))
             ? 'Tagged from a pasted tracklist'
             : undefined;

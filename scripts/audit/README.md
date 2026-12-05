@@ -124,16 +124,25 @@ Uses: albums another library covers (beet-builder writes `beet-builder: covered 
 
 ```
   No Discogs release ID yet — tag from Discogs first:
-  [1] Tag from Discogs release ID (suggested: 4565937 — Sacred Baboon, CD, 92% match)
-  [2] Paste the tracklist (one line per track; artist, album and year from the folder)
-  [d] Deeper search   [f] Fix the 3 issue(s) one by one   [s] Skip album   [i] Skip and ignore   [o] Start album over   [q] Quit repair
+  [1] Tag from suggested Discogs release ID (suggested: 4565937 — Sacred Baboon, CD, 92% match)
+  [2] Tag from different Discogs release ID
+  [d] Deeper search
+  [s] Skip album
+  [i] Skip and ignore
+  [l] List files in /music/Y/Yezda Urfa/1976 Sacred Baboon
+  [o] Start album over
+  [p] Paste the tracklist (one line per track; artist, album and year from the folder)
+  [x] Fix the 3 issue(s) one by one
+  [q] Quit repair
 ```
+
+`[1]` (Enter) tags from the suggested release straight away; the questions that follow it (artist, title and year, file renames) still come. `[2]` asks for a release ID (`Release ID [4565937]  (b to browse list):`): type or paste one (a release, master or URL), Enter takes the suggestion, `b` opens the list of search hits. `[l]` lists the album folder as `tree` does: subfolders (scans, artwork) too, each file with its size, the cover (`cover.jpg` / `folder.jpg`) marked, NAS files (`@eaDir`, `Thumbs.db`, dot files) left out; then the menu again.
 
 The suggestion is the search hit whose track titles best match the files. A digital release (CD, CDr, SACD, DVD-Audio or a download, `File`) comes before vinyl when its match is at most 5 points lower: the library holds digital versions, and an LP's sides, track splits or missing bonus tracks fit them less well. When none of the first three hits is digital, the first one among the top five is compared too. The album table and the release list show each hit's format, and mark the suggested hit with ★.
 
 **Your Discogs collection.** Export it from Discogs (Collection → Export) and put the CSV in `~/.config/music-utils/` with its own name, no setting needed (see [Your Discogs collection](#your-discogs-collection-optional) above): music-audit reads the newest `*-collection-*.csv` there once per run, without any Discogs request. Only its digital releases count (CD, HDCD, CDr, SACD, DVD-Audio, File), from every folder. A search hit you own is marked `· in collection`; an owned release the search didn't find is added, found by artist and title (Discogs' `(3)` and the folder's brackets left out), up to three owned releases per album. An owned release goes first when its match is at most 15 points below the best one you don't own, and is suggested. Export the collection again when it grows; without the file nothing changes.
 
-When the Discogs search finds nothing, `[1]` (Enter) still takes a release ID, one you look up yourself, and `[2]` pastes the tracklist. `[d]` runs the deeper search (below) right away, for a folder the search can't find by its name; the release picked there is tagged as `[1]` would. After tagging the album is scanned again and the issues still left are shown one by one; `[f]` goes straight to them (with today's fixes, such as renaming a file to match its tag), and `[s]` skips the album (with the bracket question below). An album tagged from a release already isn't fetched again: its tags and `info.txt` are trusted. With `--retag` every album gets this step, the album's own release ID suggested.
+When the Discogs search finds nothing, `[1]` is shown dimmed (no suggestion) and `[2]` (Enter) takes a release ID, one you look up yourself; `[p]` pastes the tracklist. `[d]` runs the deeper search (below) right away, for a folder the search can't find by its name; the release picked there is tagged as `[1]` would. After tagging the album is scanned again and the issues still left are shown one by one; `[x]` goes straight to them, without tagging (the album opens with this menu again next time) (with today's fixes, such as renaming a file to match its tag), and `[s]` skips the album (with the bracket question below). An album tagged from a release already isn't fetched again: its tags and `info.txt` are trusted. With `--retag` every album gets this step, the album's own release ID suggested.
 
 **Sure choices (`--auto`).** With `--auto` an album without a release ID whose top hit (★) is a 100% match with as many tracks as the folder is tagged from it unasked (`auto: [1] Tag from Discogs release r3668760 (100% match, 8 tracks)`), and the prompts after it take their Enter answer, each printed with `(auto)`: the Discogs artist, the Discogs title and year, no bracket, apply the file renames. Anything unexpected still asks: a track count warning, titles that pair badly, a folder name that is taken, and a disc folder (`(Disc n∕m)`), which is always asked. The cover issues take `[1]` unasked when it is the Discogs cover: the master's cover of the release the album is tagged with (the release's when it has no master), a local image or another disc folder's cover that matches Discogs, and, for two different cover files, the one that is the Discogs cover. The repair log marks these `(auto)`.
 
