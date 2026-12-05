@@ -1,7 +1,7 @@
 {
   "name": "@hansogj/music-audit",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Music library audit CLI \u2014 library audit, interactive repair, Discogs enrichment",
   "type": "module",
   "main": "./dist/music-audit.js",
