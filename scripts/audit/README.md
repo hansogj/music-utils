@@ -93,18 +93,18 @@ Without an export, suggestions work as before.
 
 ## Flags
 
-| Flag              | Description                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `--root=<path>`   | Root of music library (default: cwd)                                                           |
-| `--token=<token>` | Discogs personal access token                                                                  |
-| `--no-covers`     | Skip the cover checks                                                                          |
-| `--repair`        | Interactive repair mode: Discogs first for albums without a release ID, then the issues        |
-| `--retag`         | Like `--repair`, and every album is offered Discogs tagging, also one with a release ID        |
-| `--auto`          | Like `--repair`, and the sure choices are taken unasked (see "Sure choices" below)             |
-| `--view [<file>]` | Open the newest saved report (or `<file>`) in the browser, without scanning (see above)        |
-| `--json`          | Raw JSON output (incompatible with `--repair`)                                                 |
-| `--log[=<path>]`  | Append JSON Lines audit log (default: `~/.local/share/music-audit/YYYY.MM.dd.HH.mm-audit.log`) |
-| `--version`, `-v` | The commit this checkout runs, its branch and date: `a94e58a (main, 2026-11-25)`               |
+| Flag              | Description                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `--root=<path>`   | Root of music library (default: cwd)                                                                              |
+| `--token=<token>` | Discogs personal access token                                                                                     |
+| `--no-covers`     | Skip the cover checks                                                                                             |
+| `--repair`        | Interactive repair mode: Discogs first for albums without a release ID, then the issues                           |
+| `--retag`         | Like `--repair`, and every album is offered Discogs tagging, also one with a release ID                           |
+| `--auto`          | Like `--repair`, and the sure choices are taken unasked (see "Sure choices" below)                                |
+| `--view [<file>]` | Open the newest saved report (or `<file>`) in the browser, without scanning (see above)                           |
+| `--json`          | Raw JSON output (incompatible with `--repair`)                                                                    |
+| `--log[=<path>]`  | Append JSON Lines audit log (default: `~/.local/share/music-audit/YYYY.MM.dd.HH.mm-audit.log`)                    |
+| `--version`, `-v` | The release (`0.3.0`); past it, the commits since and the commit that runs: `0.3.0+2 (c41201f, main, 2026-12-05)` |
 
 Without `--repair`/`--retag` the audit only reads: nothing in the library is written.
 

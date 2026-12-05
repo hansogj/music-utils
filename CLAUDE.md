@@ -36,7 +36,7 @@ pnpm run typecheck          # tsc --noEmit on the full tsconfig (tests included)
 pnpm run precommit          # Full pre-commit chain: test + lint + format:check + typecheck + tsc + build
 ```
 
-**Releases**: Changesets only (root README, "Releases"). Add a `.changeset/*.md` with each user-facing change to a published package; `pnpm version-packages` on a branch, then `pnpm release` from `main`. `scripts/audit` is `"private": true` and never published. music-utils depends on discogs-cover and discogs-item-lookup with `workspace:<version>`: linked from the repo locally and in CI (no npm fetch, no release-age exemption), replaced by the real version when `pnpm publish` (used by `changeset publish`) packs it.
+**Releases**: Changesets only (root README, "Releases"). Add a `.changeset/*.md` with each user-facing change to a published package; `pnpm version-packages` on a branch, then `pnpm release` from `main`, `git push --follow-tags`, `pnpm run update-host` (`scripts/update-host.sh`: `npm i -g` music-utils, then the bash completions of mu / music-utils and music-audit written again). `scripts/audit` is `"private": true` and never published, but versioned and tagged by Changesets all the same (`privatePackages: { version, tag }`): its changes take a `'@hansogj/music-audit'` changeset, and `pnpm release` tags `@hansogj/music-audit@<version>`. music-utils depends on discogs-cover and discogs-item-lookup with `workspace:<version>`: linked from the repo locally and in CI (no npm fetch, no release-age exemption), replaced by the real version when `pnpm publish` (used by `changeset publish`) packs it.
 
 Test data is synced from `test-data/raw/` to `test-data/copy/` before tests (via `pretest`). CI integration tests in `ci/` run real tag operations against copied test files: synthetic 0.5s FLAC/MP3 files (made with ffmpeg, no music) and `tracks.txt`, committed despite the global `*.flac`/`*.mp3` ignore (negated for `packages/music-utils/test-data/raw` in `.gitignore`). Each script fails when its album has no audio (`ci/env/requireAudio.sh`) instead of passing on nothing; CI installs `flac` and `id3v2` for them.
 
@@ -109,8 +109,10 @@ scripts/audit/src/
   env.ts          — shared ~/.config/music-utils/.env (as music-utils' utils/env.ts; sudo-safe home)
   completion.ts   — bash completion script (`pnpm --dir scripts/audit run --silent completion`)
   term-link.ts    — OSC 8 terminal hyperlinks (plain "text <url>" without a TTY)
-  version.ts      — auditVersion(): the commit the checkout runs ("a94e58a (main, 2026-11-25)";
-                    package.json's version without git); --version / -v and the top of --help
+  version.ts      — auditVersion(): the release tag (`git describe --match '@hansogj/music-audit@*'`):
+                    "0.3.0" at it, "0.3.0+2 (c41201f, main, 2026-12-05)" past it; before the first
+                    tag package.json's version and the commit, without git package.json's;
+                    --version / -v and the top of --help
   audit-album.ts  — auditAlbum(): read one album's tracks and run all checks; also the
                     re-scan repair runs after each fix (search: false)
   tag-write.ts    — writeTags(): metaflac / id3v2 writes with post-write verification
