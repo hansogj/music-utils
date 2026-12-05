@@ -46,9 +46,13 @@ export interface RepairAction {
   label: string;
   // May return what was done, for the repair log, when it differs from the label.
   // deeper: the Discogs action starts with the deeper search (the opening menu's [d]);
-  // releaseId: tag from that release, unasked (--auto).
-  run: (opts?: { deeper?: boolean; releaseId?: string }) => Promise<string | void>;
+  // releaseId: tag from that release, unasked (--auto); suggested: from the suggested
+  // release, without the release ID prompt (the opening menu's [1]).
+  run: (opts?: { deeper?: boolean; releaseId?: string; suggested?: boolean }) => Promise<string | void>;
   discogs?: boolean; // the Discogs release tagging action
+  // The release the action suggests, and what the label says of it ("4017203 — Magdalena -
+  // Lanean Sartzen, CD, 54% match").
+  suggestion?: { id: string; text: string };
   // A sure choice: with --auto it runs without the menu when it is [1].
   auto?: boolean;
 }
@@ -164,13 +168,17 @@ function buildDiscogsAction(
   const folderDisc = parseInt(meta.discNumber, 10);
   const noOfDiscs = parseInt(meta.noOfDiscs, 10);
   const topResult = audit.discogsResults?.[0];
-  const label = suggested
-    ? `Tag from Discogs release ID (suggested: ${suggested.id}, from ${suggested.source})`
+  const suggestion = suggested
+    ? { id: suggested.id, text: `${suggested.id}, from ${suggested.source}` }
     : topResult
-      ? `Tag from Discogs release ID (suggested: ${topResult.id} — ${topResult.title}${
-          topResult.format?.[0] ? `, ${topResult.format[0]}` : ''
-        }${topResult.owned ? ', in collection' : ''}${topResult.matchScore !== undefined ? `, ${Math.round(topResult.matchScore * 100)}% match` : ''})`
-      : 'Tag from Discogs release ID';
+      ? {
+          id: String(topResult.id),
+          text: `${topResult.id} — ${topResult.title}${topResult.format?.[0] ? `, ${topResult.format[0]}` : ''}${
+            topResult.owned ? ', in collection' : ''
+          }${topResult.matchScore !== undefined ? `, ${Math.round(topResult.matchScore * 100)}% match` : ''}`,
+        }
+      : undefined;
+  const label = `Tag from Discogs release ID${suggestion ? ` (suggested: ${suggestion.text})` : ''}`;
 
   // A typed release ID, master ID or URL → a release ID ('' when it can't be used).
   const resolveTyped = async (input: string): Promise<string> => {
@@ -199,6 +207,7 @@ function buildDiscogsAction(
   return {
     label,
     discogs: true,
+    suggestion,
     // interactive(): its Discogs requests go ahead of the background scan's.
     run: (opts) =>
       interactive(async () => {
@@ -226,6 +235,11 @@ function buildDiscogsAction(
         let release: Awaited<ReturnType<typeof fetchRelease>> | undefined;
         let releaseId = deepPick ?? (sameAsDisc ? fromDisc!.releaseId! : '');
         let prompt = !sameAsDisc && !deepPick;
+        // [1] in the opening menu: the release it showed, unless that was the other disc's, declined.
+        if (prompt && opts?.suggested && suggestion && suggestion.id !== declined) {
+          releaseId = suggestion.id;
+          prompt = false;
+        }
         // Starts over with another release when one is picked from the deeper search.
         while (true) {
           while (!release) {

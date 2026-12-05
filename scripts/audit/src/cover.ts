@@ -18,6 +18,9 @@ const COVER_NAME = /^cover\.jpe?g$/i;
 const FOLDER_NAME = /^folder\.jpe?g$/i;
 const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
 
+/** cover.jpg or folder.jpg (any case, .jpeg too): a file that counts as the folder's cover. */
+export const isCoverFile = (name: string): boolean => COVER_FILE.test(name);
+
 /** The folder's cover files (cover.jpg, folder.jpg, any case), cover.jpg first. */
 export async function coversIn(dir: string): Promise<string[]> {
   const names = await fs.readdir(dir).catch(() => [] as string[]);

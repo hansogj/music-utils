@@ -494,10 +494,10 @@ describe('repairAlbum — [i] Skip and ignore', () => {
 
   it('in the Discogs-first menu', async () => {
     const audit = await scan();
-    const done = answer([[/^ {2}Choice \[1\]/, 'i']]);
+    const done = answer([[/^ {2}Choice \[2\]/, 'i']]);
     expect(await repairAlbum(audit, { ...ctx(), discogsFirst: true })).toBe('next');
     done();
-    expect(output.join('\n')).toMatch(/\[s\] Skip album {3}\[i\] Skip and ignore/);
+    expect(output.join('\n')).toMatch(/\[s\] Skip album\n {2}\[i\] Skip and ignore\n/);
     expect(await markerText()).toMatch(/^music-audit: ignored by hand/);
     expect(events.map((e) => [e.issue, e.action, e.result])).toEqual([ignored]);
   });
@@ -1806,8 +1806,7 @@ describe('repairAlbum — Discogs first', () => {
       },
     ];
     const done = answer([
-      [/^ {2}Choice \[1\]/, ''], // [1] Tag from Discogs release ID (suggested 4376665)
-      [/Release ID \[4376665\]/, ''],
+      [/^ {2}Choice \[1\]/, ''], // [1] Tag from suggested Discogs release ID: no release ID prompt
       [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'y'],
       [/Rename \[/, ''],
@@ -1816,8 +1815,10 @@ describe('repairAlbum — Discogs first', () => {
     done();
     const out = output.join('\n');
     expect(out).toMatch(/No Discogs release ID yet — tag from Discogs first/);
-    expect(out).toMatch(/\[2\] Paste the tracklist/);
-    expect(out).toMatch(/\[f\] Fix the 2 issue\(s\) one by one/);
+    expect(out).toMatch(
+      /\[1\] Tag from suggested Discogs release ID \(suggested: 4376665 — Yezda Urfa - Sacred Baboon\)\n {2}\[2\] Tag from different Discogs release ID\n {2}\[d\] Deeper search\n {2}\[s\] Skip album\n {2}\[i\] Skip and ignore\n {2}\[l\] List files in .*1976 Sacred Baboon\n {2}\[o\] Start album over\n {2}\[p\] Paste the tracklist .*\n {2}\[x\] Fix the 2 issue\(s\) one by one\n {2}\[q\] Quit repair\n/,
+    );
+    expect(out).not.toMatch(/Release ID \[/);
     // Tagging solved both issues: no issue menu came after.
     expect(out).toMatch(/All issues addressed/);
     expect(events.map((e) => [e.issue, e.action, e.result])).toEqual([
@@ -1828,7 +1829,7 @@ describe('repairAlbum — Discogs first', () => {
   it('[d] runs the deeper search and tags the release taken from it', async () => {
     const audit = await scan();
     const done = answer([
-      [/^ {2}Choice \[1\]/, 'd'],
+      [/^ {2}Choice \[2\]/, 'd'],
       // No terminal for the list here: the release ID is typed, as after "Enter a different release ID…".
       [/Release ID \(Enter = back\)/, '4376665'],
       [/year differs from local folder.*\[Y\/n\]/, 'n'],
@@ -1837,7 +1838,7 @@ describe('repairAlbum — Discogs first', () => {
     ]);
     expect(await repairAlbum(audit, first())).toBe('next');
     done();
-    expect(output.join('\n')).toMatch(/\[d\] Deeper search {3}\[f\] Fix the 2 issue\(s\) one by one/);
+    expect(output.join('\n')).toMatch(/\[x\] Fix the 2 issue\(s\) one by one/);
     expect(events[0]).toMatchObject({
       issue: 'DISCOGS',
       action: 'Tagged from Discogs release 4376665',
@@ -1889,7 +1890,7 @@ describe('repairAlbum — Discogs first', () => {
   it('takes a release ID on Enter when Discogs finds nothing', async () => {
     const audit = await scan();
     const done = answer([
-      [/^ {2}Choice \[1\]/, ''], // [1] Enter a Discogs release ID
+      [/^ {2}Choice \[2\]/, ''], // [2] Enter a Discogs release ID, the default without a suggestion
       [/Release ID/, '4376665'],
       [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'n'],
@@ -1909,7 +1910,7 @@ describe('repairAlbum — Discogs first', () => {
   it('offers a release ID first when Discogs finds nothing; [2] tags from the folder and a pasted list', async () => {
     const audit = await scan();
     const done = answer([
-      [/^ {2}Choice \[1\]/, '2'], // [2] Paste the tracklist
+      [/^ {2}Choice \[2\]/, 'p'], // [p] Paste the tracklist
       ...pasted.map((l): [RegExp, string] => [/^$/, l]),
       [/^$/, ''],
       [/Tag 7 file\(s\) like this\? \[Y\/n\]/, ''],
@@ -1919,7 +1920,9 @@ describe('repairAlbum — Discogs first', () => {
     done();
     const out = output.join('\n');
     expect(out).toMatch(/Discogs search found no match for "Yezda Urfa – 1976 Sacred Baboon"/);
-    expect(out).toMatch(/\[1\] Enter a Discogs release ID\n {2}\[2\] Paste the tracklist/);
+    expect(out).toMatch(
+      /\[1\] Tag from suggested Discogs release ID \(no suggestion\)\n {2}\[2\] Enter a Discogs release ID\n/,
+    );
     const track1 = await readFake(path.join(layout.albumPath, "01 - Give 'Em Some Rawhide Chewies.mp3"));
     expect(track1).toEqual({
       TITLE: "Give 'Em Some Rawhide Chewies",
@@ -1943,7 +1946,7 @@ describe('repairAlbum — Discogs first', () => {
     await fs.writeFile(path.join(layout.albumPath, 'info.txt'), 'Ripped from my own LP, 1998\n');
     const audit = await scan();
     answer([
-      [/^ {2}Choice \[1\]/, '2'],
+      [/^ {2}Choice \[2\]/, 'p'],
       ...pasted.map((l): [RegExp, string] => [/^$/, l]),
       [/^$/, ''],
       [/Tag 7 file\(s\)/, ''],
@@ -1959,13 +1962,13 @@ describe('repairAlbum — Discogs first', () => {
   it('asks again when the paste is cancelled or the pairing declined', async () => {
     const audit = await scan();
     const done = answer([
-      [/^ {2}Choice \[1\]/, '2'],
+      [/^ {2}Choice \[2\]/, 'p'],
       [/^$/, ''], // nothing pasted
-      [/^ {2}Choice \[1\]/, '2'],
+      [/^ {2}Choice \[2\]/, 'p'],
       ...pasted.map((l): [RegExp, string] => [/^$/, l]),
       [/^$/, ''],
       [/Tag 7 file\(s\)/, 'n'],
-      [/^ {2}Choice \[1\]/, 'q'],
+      [/^ {2}Choice \[2\]/, 'q'],
       [/Quit repair\? \[Y\/n\]/, ''],
     ]);
     expect(await repairAlbum(audit, first())).toBe('quit');
@@ -1976,22 +1979,25 @@ describe('repairAlbum — Discogs first', () => {
     });
   });
 
-  it('[f] goes on to the issues one by one, without tagging', async () => {
+  it('[x] goes on to the issues one by one, without tagging', async () => {
     const audit = await scan();
     const done = answer([
-      [/^ {2}Choice \[1\]/, 'f'],
+      [/^ {2}Choice \[2\]/, 'f'], // the old key: no longer an option
+      [/^ {2}Choice \[2\]/, '1'], // no suggestion: [1] can't be chosen
+      [/^ {2}Choice \[2\]/, 'x'],
       [/^ {2}Choice \[1\]/, 'q'], // MISSING_TAGS menu
       [/Quit repair\? \[Y\/n\]/, ''],
     ]);
     expect(await repairAlbum(audit, first())).toBe('quit');
     done();
     expect(events.map((e) => [e.issue, e.action])).toEqual([['QUIT', 'quit']]);
+    expect(output.filter((l) => /Invalid choice/.test(l))).toHaveLength(2);
   });
 
   it('[s] skips the album, with the bracket question, and goes on without another prompt', async () => {
     const audit = await scan();
     const done = answer([
-      [/^ {2}Choice \[1\]/, 's'],
+      [/^ {2}Choice \[2\]/, 's'],
       [/Brackets:/, ''],
     ]);
     expect(await repairAlbum(audit, first())).toBe('next');
@@ -2017,7 +2023,6 @@ describe('repairAlbum — Discogs first', () => {
     const audit = await scan();
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
-      [/Release ID \[4376665\]/, ''],
       [/year differs from local folder.*\[Y\/n\]/, 'n'],
       [/Apply renames\?/, 'n'],
       [/Rename \[/, ''],
@@ -2028,7 +2033,43 @@ describe('repairAlbum — Discogs first', () => {
     done();
     const out = output.join('\n');
     expect(out).toMatch(/\[retag\] Tagged from Discogs release 4376665 — tag from Discogs again\?/);
-    expect(out).toMatch(/\[1\] Tag from Discogs release ID \(suggested: 4376665, from tags\)/);
+    expect(out).toMatch(/\[1\] Tag from suggested Discogs release ID \(suggested: 4376665, from tags\)/);
+  });
+
+  it('[2] asks for another release ID, the suggested one in brackets, the list behind b', async () => {
+    const audit = await scan();
+    audit.discogsResults = sureHit({ matchScore: 0.54 });
+    const done = answer([
+      [/^ {2}Choice \[1\]/, '2'],
+      [/^ {4}Release ID \[4376665\] {2}\(b to browse list\): $/, '4376665'],
+      [/year differs from local folder.*\[Y\/n\]/, 'n'],
+      [/Apply renames\?/, 'n'],
+      [/Rename \[/, ''],
+      [/./, 'q'],
+      [/Quit repair\? \[Y\/n\]/, ''],
+    ]);
+    await repairAlbum(audit, first());
+    done();
+    expect(output.join('\n')).toMatch(/suggested: 4376665 — Yezda Urfa - Sacred Baboon, 54% match\)/);
+    expect(events[0]).toMatchObject({ issue: 'DISCOGS', action: 'Tagged from Discogs release 4376665' });
+  });
+
+  it('[l] lists the album folder like tree, then the menu again', async () => {
+    await fs.writeFile(path.join(layout.albumPath, 'cover.jpg'), 'x'.repeat(2048));
+    await fs.mkdir(path.join(layout.albumPath, 'scans'));
+    await fs.writeFile(path.join(layout.albumPath, 'scans', 'back.jpg'), 'img');
+    const audit = await scan();
+    const done = answer([
+      [/^ {2}Choice \[2\]/, 'l'],
+      [/^ {2}Choice \[2\]/, 's'],
+      [/Brackets:/, ''],
+    ]);
+    expect(await repairAlbum(audit, first())).toBe('next');
+    done();
+    const out = output.join('\n');
+    expect(out).toMatch(/├── cover\.jpg {2}\(cover\) +2\.0 KB/);
+    expect(out).toMatch(/└── scans\/\n {6}└── back\.jpg +3 B/);
+    expect(out.match(/\[l\] List files in/g)).toHaveLength(2);
   });
 });
 
