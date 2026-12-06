@@ -6,7 +6,7 @@ import { checkDiscogsIds, knownReleaseId } from './checks/discogs-ids.js';
 import { checkDiscNumbers, checkSetReleases } from './checks/discs.js';
 import { checkDuplicates } from './checks/duplicates.js';
 import { checkFolderFormat } from './checks/folder.js';
-import { checkNameTagMatch, matchNames, parseNameFromFilename } from './checks/names.js';
+import { checkNameTagMatch, matchNames, parseNameFromFilename, parseTrackNames } from './checks/names.js';
 import { checkTags } from './checks/tags.js';
 import { checkUnsafeNames } from './checks/unsafe-names.js';
 import { checkOriginalYear, originalYearLookupId } from './checks/year.js';
@@ -18,6 +18,7 @@ import { appendChangeset, writeInfoTxtFromTags } from './info-txt.js';
 import { readTags } from './tags.js';
 import type { AlbumAudit, AlbumLayout, Issue, TrackInfo } from './types.js';
 import { listMusicFiles } from './walk.js';
+import { checkWavFiles, listWavFiles } from './wav.js';
 
 export interface AuditAlbumOptions {
   token?: string;
@@ -82,8 +83,10 @@ export async function auditAlbum(layout: AlbumLayout, opts: AuditAlbumOptions = 
     coverChanges.push(
       ...(await coverFromSiblingDisc(layout, tracks, discogsCoverSource(token)).catch(() => [] as string[])),
     );
+  const wavs = await listWavFiles(layout.albumPath);
   const issues: Issue[] = [];
 
+  issues.push(...checkWavFiles(wavs));
   issues.push(...checkFolderFormat(layout));
   issues.push(...checkUnsafeNames(layout, tracks));
 
@@ -118,7 +121,8 @@ export async function auditAlbum(layout: AlbumLayout, opts: AuditAlbumOptions = 
   let discogsResults = undefined;
   if (search && !skipDiscogs && token && (issues.length > 0 || searchAlways || (searchUntagged && !releaseId))) {
     try {
-      const localNames = matchNames(tracks).filter(Boolean);
+      // WAV files count by their names: the search's suggestions are kept after the conversion.
+      const localNames = [...matchNames(tracks), ...parseTrackNames(wavs).map((p) => p.title ?? '')].filter(Boolean);
       discogsResults = await searchDiscogs(layout.artistName, layout.albumFolder, token, localNames);
     } catch {
       // Discogs rate-limit or network — silently skip per-album

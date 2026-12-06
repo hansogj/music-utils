@@ -510,8 +510,14 @@ async function askAfterPass(audit: AlbumAudit): Promise<'retry' | 'next'> {
 // The Discogs-first step, then the issues until none are left or the user moves on.
 async function repairIssues(audit: AlbumAudit, ctx: RepairAlbumContext, state: PassState): Promise<void> {
   const { token, retag = false } = ctx;
-  // An album without a release ID (with --retag, every album) opens with Discogs.
-  if (token && ctx.discogsFirst && (retag || !audit.releaseId)) {
+  // WAV files first: they become FLAC files, which the rest (Discogs tagging too) works on.
+  for (const issue of audit.issues.filter((i) => i.code === 'WAV_FILES')) {
+    state.handled.add(issueKey(issue));
+    await repairIssue(issue, audit, ctx, state);
+  }
+  // An album without a release ID (with --retag, every album) opens with Discogs; not
+  // one with nothing to tag (WAV files left as they are).
+  if (token && ctx.discogsFirst && audit.tracks.length > 0 && (retag || !audit.releaseId)) {
     const step = await discogsFirstStep(audit, token, ctx);
     if (step === 'skip') {
       await offerSkipAux(audit.layout, state);
