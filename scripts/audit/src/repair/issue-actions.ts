@@ -16,7 +16,8 @@ import { guardedRename } from '../folder-move.js';
 import { discNumbers, sanitizeFilename, sanitizeTitle } from '../rename-plan.js';
 import { writeTags } from '../tag-write.js';
 import { type AlbumAudit, type Issue } from '../types.js';
-import { applyOldYear } from '../year-bracket.js';
+import { convertWavsToFlac, flacAux, listWavFiles } from '../wav.js';
+import { applyOldYear, auxPartOf } from '../year-bracket.js';
 import { coverActions, coverFilesDifferActions, folderJpgActions } from './covers.js';
 import { discogsActionFor, type RepairAction } from './discogs-action.js';
 import {
@@ -27,6 +28,8 @@ import {
   musicFilesIn,
   noteChange,
   noteYearKept,
+  pendingFolderRenames,
+  planFolderRename,
   renameAlbumFolder,
 } from './folder.js';
 import { ask } from './prompt.js';
@@ -407,7 +410,38 @@ const discAboveTotal: ActionsFor = async (_issue, { layout, tracks }) => {
 const mixedSetRelease: ActionsFor = async (_issue, audit, token) =>
   token ? [await discogsActionFor(audit, token)] : [];
 
+// ── WAV → FLAC ──────────────────────────────────────────────────────────────
+
+// Lossless and verified, so a sure choice (--auto). A "[wav]" bracket becomes "[flac]" in
+// the pending folder rename.
+const wavFiles: ActionsFor = async (_issue, audit) => {
+  const { layout } = audit;
+  const wavs = await listWavFiles(layout.albumPath);
+  if (wavs.length === 0) return [];
+  return [
+    {
+      label: `Convert the ${wavs.length} WAV file(s) to FLAC (lossless, verified; the WAV files are deleted)`,
+      auto: true,
+      run: async () => {
+        console.log(chalk.dim(`  Converting ${wavs.length} WAV file(s) with flac…`));
+        const made = await convertWavsToFlac(layout.albumPath, wavs, (wav, flac) =>
+          console.log(chalk.green(`  ✓ ${wav} → ${flac}`)),
+        );
+        console.log(chalk.dim(`  ${made.length} FLAC file(s) verified; the WAV files deleted`));
+        await noteChange(layout, `converted ${made.length} WAV file(s) to FLAC`);
+        const aux = flacAux(auxPartOf(pendingFolderRenames.get(layout)?.aux ?? layout.albumFolder));
+        if (aux !== undefined) {
+          planFolderRename(layout, { aux });
+          console.log(chalk.dim(`  → folder brackets become "${aux}" after this album's other fixes`));
+        }
+        return `Converted ${made.length} WAV file(s) to FLAC`;
+      },
+    },
+  ];
+};
+
 const handlers: Record<string, ActionsFor> = {
+  WAV_FILES: wavFiles,
   UNSAFE_ARTIST_NAME: unsafeArtistName,
   UNSAFE_FOLDER_NAME: unsafeFolderName,
   UNSAFE_FILE_NAME: unsafeFileNames,

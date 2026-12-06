@@ -120,7 +120,7 @@ scripts/audit/src/
                     write (one TXXX per file; comments split at ':'); every other frame
                     is copied byte for byte
   walk.ts         — walkLibrary(): crawls up to 10 levels below --root; a folder with
-                    tracks is an album, its parent the artist, the one above a letter
+                    tracks (.flac/.mp3, or .wav: WAV_FILES) is an album, its parent the artist, the one above a letter
                     or group dir (e.g. country). --root may be an album, artist or above.
                     Skips HOLDING_DIR (_duplicates) and folders with IGNORE_MARKER
                     (.ignore-music-audit, also above --root): { layouts, skipped }; writeIgnoreMarker()
@@ -174,6 +174,10 @@ scripts/audit/src/
     album-table.ts    — printAlbumTable() (opening table; Format row: mp3/flac with their quality
                         from qualitySummary(), others "(not checked)" from formatSummary()), folderFiles()
     stream.ts         — AuditStream (background scan queue), RepairEvent, ScanProgress
+  wav.ts          — WAV_FILES (checkWavFiles(), listWavFiles()): WAV can't hold the tags;
+                    convertWavsToFlac(): flac --best --verify, flac --test, then the WAVs deleted
+                    (any failure: FLACs made removed, WAVs kept; a same-named FLAC stops it);
+                    flacAux() "[wav]" → "[flac]". Repair runs it first (repairIssues(), --auto too)
   audio-quality.ts — albumQuality(): each track's quality from the file's own headers (FLAC
                     STREAMINFO "16/44.1"; MP3 frame + Xing/VBRI "320 kbps", "VBR ~245 kbps"; no
                     external tool), qualitySummary() ("FLAC 16/44.1 [1–11] · 24/96 [12]": track

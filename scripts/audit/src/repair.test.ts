@@ -36,6 +36,18 @@ vi.mock('./tags.js', () => ({
   },
 }));
 
+// WAV → FLAC without flac: each WAV is renamed to its FLAC name (no tags, as flac makes it).
+vi.mock('./wav.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./wav.js')>();
+  return {
+    ...real,
+    convertWavsToFlac: async (dir: string, wavs: string[]) => {
+      for (const w of wavs) await fs.rename(path.join(dir, w), path.join(dir, real.flacNameOf(w)));
+      return wavs.map(real.flacNameOf);
+    },
+  };
+});
+
 vi.mock('./tag-write.js', () => ({
   writeTags: async (filePath: string, _ext: string, tags: Record<string, string>) => {
     await fs.writeFile(filePath, JSON.stringify({ ...(await readFake(filePath)), ...tags }));
@@ -2070,6 +2082,61 @@ describe('repairAlbum — Discogs first', () => {
     expect(out).toMatch(/├── cover\.jpg {2}\(cover\) +2\.0 KB/);
     expect(out).toMatch(/└── scans\/\n {6}└── back\.jpg +3 B/);
     expect(out.match(/\[l\] List files in/g)).toHaveLength(2);
+  });
+});
+
+describe('repairAlbum — WAV files', () => {
+  const first = (extra: object = {}) => ({ ...ctx(), discogsFirst: true, ...extra });
+  beforeEach(async () => {
+    for (const f of await fs.readdir(layout.albumPath))
+      await fs.rename(path.join(layout.albumPath, f), path.join(layout.albumPath, f.replace(/\.mp3$/, '.wav')));
+    const wavPath = `${layout.albumPath} [wav]`;
+    await fs.rename(layout.albumPath, wavPath);
+    Object.assign(layout, { albumFolder: path.basename(wavPath), albumPath: wavPath });
+  });
+
+  it('a WAV-only album: WAV_FILES and no tracks', async () => {
+    const audit = await scan();
+    expect(audit.tracks).toEqual([]);
+    expect(audit.issues.map((i) => i.code)).toEqual(['WAV_FILES']);
+  });
+
+  it('--auto converts first, unasked, then tags the FLAC files from a sure Discogs hit', async () => {
+    const audit = await scan();
+    audit.discogsResults = [
+      {
+        id: 4376665,
+        title: 'Yezda Urfa - Sacred Baboon',
+        releaseUrl: 'https://www.discogs.com/release/4376665',
+        matchScore: 1,
+        trackCount: 7,
+      },
+    ];
+    answer([]); // any prompt fails the test
+    expect(await repairAlbum(audit, first({ auto: true }))).toBe('next');
+    const out = output.join('\n');
+    expect(out).toMatch(/auto: \[1\] Convert the 7 WAV file\(s\) to FLAC/);
+    expect(out.indexOf('Convert the 7 WAV')).toBeLessThan(out.indexOf('Tag from Discogs release r4376665'));
+    expect(events.map((e) => [e.issue, e.action])).toEqual([
+      ['WAV_FILES', 'Converted 7 WAV file(s) to FLAC (auto)'],
+      ['DISCOGS', 'Tagged from Discogs release 4376665 (auto)'],
+      ['FOLDER_RENAME', 'Rename folder(s) to match Discogs → "Yezda Urfa/1989 Sacred Baboon [flac]"'],
+    ]);
+    expect(layout.albumFolder).toBe('1989 Sacred Baboon [flac]');
+    expect((await fs.readdir(layout.albumPath)).filter((f) => f.endsWith('.flac'))).toHaveLength(7);
+  });
+
+  it('WAV files kept ([s]): no Discogs step, nothing to tag', async () => {
+    const audit = await scan();
+    const done = answer([
+      [/^ {2}Choice \[1\]/, 's'], // WAV_FILES
+      [/Brackets:/, '[wav]'], // Enter on the pre-filled brackets
+      [/\[Enter\] Next album/, ''],
+    ]);
+    expect(await repairAlbum(audit, first())).toBe('next');
+    done();
+    expect(output.join('\n')).not.toMatch(/Discogs release ID yet/);
+    expect(events.map((e) => [e.issue, e.result])).toEqual([['WAV_FILES', 'skipped']]);
   });
 });
 

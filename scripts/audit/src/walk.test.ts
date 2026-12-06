@@ -104,6 +104,20 @@ describe('walkLibrary', () => {
     expect(layouts[0].letterDir).toBe('B');
   });
 
+  it('a folder with only WAV files is an album too (repair converts it)', async () => {
+    mockReaddir.mockImplementation((dirPath: string) => {
+      const p = String(dirPath);
+      if (p === '/root') return Promise.resolve([dir('Magma')]);
+      if (p === '/root/Magma') return Promise.resolve([dir('1974 Köhntarkösz'), dir('1998 Floe Essi')]);
+      if (p === '/root/Magma/1974 Köhntarkösz') return Promise.resolve([file('01_Ork Alarm.WAV'), file('cover.jpg')]);
+      if (p === '/root/Magma/1998 Floe Essi') return Promise.resolve([file('01 Floe Essi.ogg')]);
+      return Promise.resolve([]);
+    });
+
+    const { layouts } = await walkLibrary('/root');
+    expect(layouts.map((l) => l.albumFolder)).toEqual(['1974 Köhntarkösz']);
+  });
+
   it('skips hidden directories (starting with .)', async () => {
     mockReaddir.mockImplementation((dirPath: string) => {
       const p = String(dirPath);

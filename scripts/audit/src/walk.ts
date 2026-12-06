@@ -14,6 +14,8 @@ export const IGNORE_MARKER = '.ignore-music-audit';
 // Matches single-character letter/digit/symbol directories used in the [A-Z] layer
 const LETTER_DIR_RE = /^[A-Z0-9#!@]$/i;
 const MUSIC_EXTENSIONS = new Set(['.flac', '.mp3']);
+// A folder with WAV files is an album too: it can't be tagged, but repair converts it (wav.ts).
+const ALBUM_EXTENSIONS = new Set([...MUSIC_EXTENSIONS, '.wav']);
 
 // Deepest album level searched below --root; generous so --root can sit high above the library.
 const MAX_DEPTH = 10;
@@ -45,7 +47,7 @@ async function crawl(dir: string, depth: number): Promise<Crawl> {
   if (entries.some((e) => e.isFile() && e.name === IGNORE_MARKER)) {
     return { albums: [], skipped: [skippedFolder(dir, (await markerReason(dir)) ?? '')], music: true };
   }
-  const ownMusic = entries.some((e) => e.isFile() && MUSIC_EXTENSIONS.has(path.extname(e.name).toLowerCase()));
+  const ownMusic = entries.some((e) => e.isFile() && ALBUM_EXTENSIONS.has(path.extname(e.name).toLowerCase()));
   const subDirs =
     depth < MAX_DEPTH
       ? entries

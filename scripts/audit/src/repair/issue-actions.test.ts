@@ -14,6 +14,21 @@ vi.mock('../tag-write.js', () => ({
   }),
 }));
 
+// WAV → FLAC without flac: each WAV is renamed to its FLAC name.
+vi.mock('../wav.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../wav.js')>();
+  return {
+    ...real,
+    convertWavsToFlac: vi.fn(async (dir: string, wavs: string[], onFile: (w: string, f: string) => void) => {
+      for (const w of wavs) {
+        await fs.rename(path.join(dir, w), path.join(dir, real.flacNameOf(w)));
+        onFile(w, real.flacNameOf(w));
+      }
+      return wavs.map(real.flacNameOf);
+    }),
+  };
+});
+
 // A real image where ImageMagick is installed (the cover check reads it), else any bytes.
 async function tinyJpeg(file: string): Promise<void> {
   try {
@@ -24,7 +39,7 @@ async function tinyJpeg(file: string): Promise<void> {
 }
 
 const { repairActions } = await import('./issue-actions.js');
-const { resetRepairSession } = await import('./folder.js');
+const { pendingFolderRenames, resetRepairSession } = await import('./folder.js');
 const { setPrompt } = await import('./prompt.js');
 
 let root: string;
@@ -440,6 +455,33 @@ describe('a move onto an album that is there already', () => {
     await move.run();
     expect(layout.albumPath).toBe(other);
     expect(await fs.readdir(path.join(root, '_duplicates', 'B', 'Banana - Urfa'))).toEqual(['1976 Sacred Baboon']);
+  });
+});
+
+describe('WAV_FILES', () => {
+  it('converts to FLAC unasked with --auto, notes it in info.txt, [wav] → [flac] pending', async () => {
+    await album('1974 Wurdah Ïtah [wav] [Seventh]', ['01 a.wav', '02 b.wav', 'cover.jpg']);
+    const [action, ...rest] = await repairActions(issue('WAV_FILES'), auditOf());
+    expect(rest).toEqual([]);
+    expect(action).toMatchObject({
+      label: 'Convert the 2 WAV file(s) to FLAC (lossless, verified; the WAV files are deleted)',
+      auto: true,
+    });
+    expect(await action.run()).toBe('Converted 2 WAV file(s) to FLAC');
+    expect((await fs.readdir(layout.albumPath)).sort()).toEqual(['01 a.flac', '02 b.flac', 'cover.jpg', 'info.txt']);
+    expect(await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8')).toMatch(
+      /converted 2 WAV file\(s\) to FLAC/,
+    );
+    expect(pendingFolderRenames.get(layout)).toEqual({ aux: '[flac] [Seventh]' });
+    expect(output.join('\n')).toMatch(/✓ 01 a\.wav → 01 a\.flac/);
+  });
+
+  it('no [wav] bracket: no folder rename; no WAV files left: nothing offered', async () => {
+    await album('1974 Köhntarkösz', ['01 a.wav']);
+    const [action] = await repairActions(issue('WAV_FILES'), auditOf());
+    await action.run();
+    expect(pendingFolderRenames.get(layout)).toBeUndefined();
+    expect(await repairActions(issue('WAV_FILES'), auditOf())).toEqual([]);
   });
 });
 
