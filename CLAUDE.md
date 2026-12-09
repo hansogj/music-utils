@@ -15,7 +15,7 @@ pnpm monorepo (`pnpm-workspace.yaml`):
 | `packages/discogs-cover` | `@hansogj/discogs-cover` | yes | `discogs-cover` |
 | `scripts/audit` | `@hansogj/music-audit` | no (`"private": true`) | `music-audit` (tsx, see below) |
 
-GitHub Actions (`.github/workflows/build.yml`) runs the root `pnpm run precommit`, i.e. every package's precommit, on each PR. Run the same before pushing.
+GitHub Actions (`.github/workflows/build.yml`) runs the root `pnpm run precommit`, i.e. every package's precommit, on each PR. Run the same before pushing. When it fails, the `ci-fixer` subagent (`.claude/agents/ci-fixer.md`) fixes, verifies, commits and pushes to the PR branch.
 
 ## Commands
 
