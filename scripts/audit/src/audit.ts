@@ -10,6 +10,7 @@ import { AuditLogger } from './logger.js';
 import { LiveProgress } from './progress.js';
 import { AuditStream, runRepair } from './repair.js';
 import { printReport } from './report.js';
+import { expandRoots, NoMatchError, rootArgs } from './roots.js';
 import type { AlbumAudit, AlbumLayout, AuditReport, Severity, SkippedFolder } from './types.js';
 import { auditVersion } from './version.js';
 import { runFilePath, saveReport, viewReport } from './view.js';
@@ -117,7 +118,9 @@ Usage: music-audit [options]
        pnpm --filter @hansogj/music-audit run audit -- [options]
 
 Options:
-  --root=<path>       Root of music library (default: cwd)
+  --root=<path>       Root of music library (default: cwd). May be a glob, quoted or not:
+                      --root '/music/M/Magma*' or --root /music/*/Magma* (every folder it
+                      matches); also several paths: --root /music/A /music/B
   --token=<token>     Discogs personal access token (or set DISCOGS_TOKEN env var,
                       or add DISCOGS_TOKEN=... to ~/.config/music-utils/.env).
                       Without one you are asked whether to go on offline (no Discogs);
@@ -170,7 +173,12 @@ Examples:
     return;
   }
 
-  const root = path.resolve(getArg(args, 'root') ?? process.cwd());
+  const roots = await expandRoots(rootArgs(args)).catch((err: unknown) => {
+    if (!(err instanceof NoMatchError)) throw err;
+    console.error(err.message);
+    process.exit(1);
+  });
+  const root = roots.join(', ');
   const token = getArg(args, 'token') || process.env['DISCOGS_TOKEN'] || undefined;
   const skipDiscogs = !token;
   const retagMode = hasFlag(args, 'retag');
@@ -182,11 +190,13 @@ Examples:
   const logPath = getArg(args, 'log') ?? (hasFlag(args, 'log') ? runFilePath('audit', 'log') : undefined);
   const logger = logPath ? new AuditLogger(logPath) : undefined;
 
-  try {
-    await fs.access(root);
-  } catch {
-    console.error(`Root directory not found: ${root}`);
-    process.exit(1);
+  for (const r of roots) {
+    try {
+      await fs.access(r);
+    } catch {
+      console.error(`Root directory not found: ${r}`);
+      process.exit(1);
+    }
   }
 
   if (!token && !(await goOffline())) {
@@ -208,14 +218,26 @@ Examples:
   const repairOpts = { ...auditOpts, searchUntagged: true, tidyCovers: true };
   await logger?.logSession(mode, root);
 
-  const { layouts, skipped } = await walkLibrary(root);
-  for (const s of skipped) await logger?.logSkipped(s);
+  const layouts: AlbumLayout[] = [];
+  const skipped: SkippedFolder[] = [];
+  let rootsLeft = 0;
+  for (const r of roots) {
+    const walk = await walkLibrary(r);
+    for (const s of walk.skipped.filter((s) => !skipped.some((k) => k.path === s.path))) {
+      skipped.push(s);
+      await logger?.logSkipped(s);
+    }
+    // --root inside a marked folder: nothing to do there (JSON output still gets its report).
+    const rootSkipped = walk.skipped.find((s) => !path.relative(s.path, r).startsWith('..'));
+    if (rootSkipped && !jsonOutput) {
+      process.stderr.write(`skipped: ${rootSkipped.path}: ${rootSkipped.reason || `(${IGNORE_MARKER})`}\n`);
+      continue;
+    }
+    rootsLeft++;
+    layouts.push(...walk.layouts);
+  }
   const skippedNote = skipped.length > 0 ? `, ${skipped.length} folder(s) skipped (${IGNORE_MARKER})` : '';
-
-  // --root inside a marked folder: nothing to do (JSON output still gets its report).
-  const rootSkipped = skipped.find((s) => !path.relative(s.path, root).startsWith('..'));
-  if (rootSkipped && !jsonOutput) {
-    process.stderr.write(`skipped: ${rootSkipped.path}: ${rootSkipped.reason || `(${IGNORE_MARKER})`}\n`);
+  if (rootsLeft === 0) {
     await logger?.logSummary(buildSummary([], skipped));
     return;
   }
