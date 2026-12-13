@@ -1,5 +1,11 @@
 # @hansogj/music-audit
 
+## 0.7.0
+
+### Minor Changes
+
+- 75e6234: Discogs tagging with another track count pairs the files by title first: lettered tracks (3a–3c) in one file are joined ("A / B / C"), one track split over files becomes "Title (Part n)". Shown side by side and asked; `--auto` takes it when every row is a sure match.
+
 ## 0.6.0
 
 ### Minor Changes
