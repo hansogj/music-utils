@@ -105,6 +105,9 @@ Private, unpublished audit + repair CLI. Run with `pnpm --filter @hansogj/music-
 ```
 scripts/audit/src/
   audit.ts        — CLI entry: arg parsing, walk → audit → report/repair/ui/json
+  roots.ts        — rootArgs() (--root values, plus the bare words a shell-expanded glob leaves),
+                    expandRoots(): globs (fs.glob; a folder named "Magma [Live]" as written) → folders,
+                    sorted, nested ones dropped; each walked, one report (root: the list)
   types.ts        — AlbumAudit, Issue, TrackTags, Severity
   env.ts          — shared ~/.config/music-utils/.env (as music-utils' utils/env.ts; sudo-safe home)
   completion.ts   — bash completion script (`pnpm --dir scripts/audit run --silent completion`)

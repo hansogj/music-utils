@@ -37,6 +37,10 @@ pnpm --filter @hansogj/music-audit run audit -- --root /mnt/music --token YOUR_T
 # Point at a single album folder
 music-audit --root /mnt/music/Z/ZAO/1976\ Kawana --token YOUR_TOKEN
 
+# A glob: every folder it matches (quoted or not), or several paths
+sudo music-audit --repair --root '/mnt/music/M/Magma*'
+sudo music-audit --repair --root /mnt/music/*/Magma* /mnt/music/Z/Zao
+
 # Interactive repair: albums without a Discogs release ID are tagged from Discogs first,
 # then every album's issues one by one
 sudo music-audit --repair --root /mnt/music --token YOUR_TOKEN
@@ -96,7 +100,7 @@ Without an export, suggestions work as before.
 
 | Flag              | Description                                                                                                       |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `--root=<path>`   | Root of music library (default: cwd)                                                                              |
+| `--root=<path>`   | Root of music library (default: cwd). A glob (`'/mnt/music/M/Magma*'`) or several paths walk every folder         |
 | `--token=<token>` | Discogs personal access token                                                                                     |
 | `--no-covers`     | Skip the cover checks                                                                                             |
 | `--repair`        | Interactive repair mode: Discogs first for albums without a release ID, then the issues                           |
