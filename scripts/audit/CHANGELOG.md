@@ -1,5 +1,11 @@
 # @hansogj/music-audit
 
+## 0.6.0
+
+### Minor Changes
+
+- e14b2ee: `--root` takes a glob, quoted or expanded by the shell (`--root '/music/M/Magma*'`), or several paths: every folder matched is walked in one run.
+
 ## 0.5.0
 
 ### Minor Changes
