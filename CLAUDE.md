@@ -140,6 +140,11 @@ scripts/audit/src/
                     tests: setCollection(), off in test-setup.ts), digital rows only (DIGITAL_FORMATS,
                     shared with isDigital()), ownedReleasesOf() (artist + title, no master ID in the CSV)
   similarity.ts   — scoreTracklist(): fuzzy match local track names vs Discogs
+  track-align.ts  — alignByTitle(): files vs a tracklist of another length, paired by title (dynamic programming):
+                    lettered tracks (3a–3c) or a clearly better joined title → one file titled "A / B / C";
+                    files whose titles minus a part marker ("pt 1") match one track → "Title (Part n)".
+                    tagFromTracklist() (repair/tagging.ts offerTitlePairing()) shows it and asks [Y/n] before
+                    the count warning (--auto: unasked when every row ✓); not with extra copies or several discs
   progress.ts     — progressBar() ("▕███░░▏ n/m  p%"), LiveProgress (one redrawn stderr line)
   rate-limit.ts   — RateLimiter: moving 60s window sized from X-Discogs-Ratelimit headers
                     (60/min with a token, 25 without), one shared pause on 429;

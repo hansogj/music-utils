@@ -4,13 +4,21 @@ import path from 'node:path';
 import chalk from 'chalk';
 
 import { sortArtist } from '../articles.js';
-import { matchNames } from '../checks/names.js';
+import { localNumbering, matchNames } from '../checks/names.js';
 import { type NumberedTrack } from '../discogs.js';
 import { appendChangeset, writeInfoTxtFromPaste } from '../info-txt.js';
 import { parsePastedTracklist } from '../paste.js';
-import { checkRenames, discNumbers, pairingProblem, planPairing, sanitizeTitle } from '../rename-plan.js';
+import {
+  checkRenames,
+  discNumbers,
+  pairingProblem,
+  type PlannedFile,
+  planPairing,
+  sanitizeTitle,
+} from '../rename-plan.js';
 import { dice } from '../similarity.js';
 import { writeTags } from '../tag-write.js';
+import { alignByTitle, type AlignedTrack, describeAlignment } from '../track-align.js';
 import { type AlbumAudit } from '../types.js';
 import { albumMetaFromLayout, musicFilesIn } from './folder.js';
 import { ask, askLines } from './prompt.js';
@@ -41,12 +49,13 @@ export function diffRows(
   files: Array<{ label: string; name: string; track?: NumberedTrack }>,
   tracks: NumberedTrack[],
 ): DiffRow[] {
-  const trackLabel = (t: NumberedTrack) => `${(t.position || String(t.no)).padEnd(3)}${t.title}`;
+  const trackLabel = (t: NumberedTrack) => `${`${t.position || String(t.no)} `.padEnd(3)}${t.title}`;
   const rows: DiffRow[] = tracks.flatMap((t) => {
     const mine = files.filter((f) => f.track === t);
     if (mine.length === 0) return [{ remote: trackLabel(t), mark: '+' as const }];
     return mine.map((f) => {
-      const sim = f.name ? dice(f.name, t.title) : 0;
+      // A track paired by title (alignByTitle()) brings its own score: a joined title scores low.
+      const sim = (t as Partial<AlignedTrack>).score ?? (f.name ? dice(f.name, t.title) : 0);
       return { local: f.label, remote: trackLabel(t), mark: sim >= 0.9 ? '✓' : sim >= 0.5 ? '~' : '✗' } as DiffRow;
     });
   });
@@ -88,12 +97,17 @@ export async function tagFromTracklist(
     deeper?: () => Promise<string | undefined>;
   },
 ): Promise<TaggedFiles | PickedRelease | undefined> {
-  const pairing = planPairing(
+  let pairing = planPairing(
     files.map((f) => f.name),
     files.map((f) => names.get(f.name) ?? ''),
     tracks,
     opts.folderDisc,
   );
+  const byTitle = await offerTitlePairing(files, names, tracks, pairing, opts);
+  if (byTitle) {
+    pairing = byTitle.pairing;
+    tracks = byTitle.tracks;
+  }
   const local = pairing.map(({ disc, no }) => ({ disc, no }));
   const paired = pairing.map((p) => p.track);
   const titles = paired.map((t) => t?.title?.trim() || undefined);
@@ -186,6 +200,51 @@ export async function tagFromTracklist(
     console.log(chalk.green(`  ✓ Tagged ${name}${title ? ` → "${title}"` : ' (no title match)'}`));
   }
   return { local, titles };
+}
+
+// The counts differ, but the titles may still line up (track-align.ts): Discogs' 3a/3b/3c in
+// one file, or one track split over two files. Shown and asked; --auto takes it when every
+// row is a sure match. Not with extra copies or a tracklist over several discs.
+async function offerTitlePairing(
+  files: LocalFile[],
+  names: Map<string, string>,
+  tracks: NumberedTrack[],
+  pairing: PlannedFile[],
+  opts: { folderDisc: number; source: string },
+): Promise<{ pairing: PlannedFile[]; tracks: AlignedTrack[] } | undefined> {
+  if (tracks.length === files.length || pairing.some((p) => p.extraOf !== undefined)) return undefined;
+  if (new Set(tracks.map((t) => t.disc)).size !== 1) return undefined;
+  const local = localNumbering(
+    files.map((f) => f.name),
+    opts.folderDisc,
+  );
+  const order = files.map((_, i) => i).sort((a, b) => local[a].disc - local[b].disc || local[a].no - local[b].no);
+  const title = (i: number) => names.get(files[i].name) || files[i].name;
+  const rows = alignByTitle(order.map(title), tracks);
+  if (!rows) return undefined;
+
+  const what = describeAlignment(rows, (rank) => local[order[rank]].no).join(', ');
+  console.log(
+    chalk.yellow(
+      `  ⚠ ${opts.source} has ${tracks.length} track(s), the folder ${files.length}: paired by title (${what})`,
+    ),
+  );
+  const planned: PlannedFile[] = [];
+  order.forEach((i, rank) => (planned[i] = { ...local[i], track: rows[rank] }));
+  printDiff(
+    diffRows(
+      order.map((i) => ({
+        label: `${String(local[i].no).padStart(2, '0')} ${title(i)}`,
+        name: title(i),
+        track: planned[i].track,
+      })),
+      rows,
+    ),
+    [`Library (${files.length})`, `${opts.source} by title (${rows.length})`],
+  );
+  const sure = rows.every((r) => r.score >= 0.9);
+  const answer = await ask('  Tag like this? [Y/n] ', undefined, sure ? 'y' : undefined);
+  return answer.toLowerCase() === 'n' ? undefined : { pairing: planned, tracks: rows };
 }
 
 // Offers to rename the files to "01 - Title", also in a "(Disc n∕m)" folder; "d2t01 - Title"

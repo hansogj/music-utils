@@ -47,7 +47,7 @@ vi.mock('./release-picker.js', async (importOriginal) => ({
 
 const { autoRelease, discogsActionFor } = await import('./discogs-action.js');
 const { resetRepairSession } = await import('./folder.js');
-const { BackSignal, setPrompt } = await import('./prompt.js');
+const { BackSignal, setPrompt, withAuto } = await import('./prompt.js');
 const { pickRelease } = await import('./release-picker.js');
 const { deepSearch } = await import('../deep-search.js');
 const { fetchRelease, pickMasterVersion, resolveReleaseId, searchArtistId } = await import('../discogs.js');
@@ -247,6 +247,65 @@ describe('discogsActionFor — the tracklist', () => {
     expect(await (await discogsActionFor(auditOf(tracks), 'token')).run()).toBeUndefined();
     done();
     expect(shown()).toContain(warning);
+    expect(written.size).toBe(0);
+  });
+
+  it('pairs by title when Discogs lists one file as lettered tracks (3a–3c)', async () => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Medley.mp3', '03 - Two.mp3']);
+    vi.mocked(fetchRelease).mockResolvedValueOnce(
+      release('1', ['One', 'Medley', 'Interlude', 'Reprise', 'Two'], ['1', '2a', '2b', '2c', '3']),
+    );
+    const done = answer([
+      [/Release ID/, '1'],
+      [/Tag like this\? \[Y\/n\]/, ''],
+      [/Apply renames/, 'n'],
+    ]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run()).toBe('Tagged from Discogs release 1');
+    done();
+    expect(shown()).toContain('Discogs r1 has 5 track(s), the folder 3: paired by title (02 ← 2a–2c joined)');
+    expect(shown()).toMatch(/02 Medley\s+│ 2a–2c Medl…\s+✓/);
+    expect(written.get('02 - Medley.mp3')).toMatchObject({ TITLE: 'Medley / Interlude / Reprise', TRACKNUMBER: '2/3' });
+    expect(written.get('03 - Two.mp3')).toMatchObject({ TITLE: 'Two', TRACKNUMBER: '3/3' });
+  });
+
+  it('pairs by title when the folder splits one track over two files', async () => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Long pt 1.mp3', '03 - Long pt 2.mp3']);
+    vi.mocked(fetchRelease).mockResolvedValueOnce(release('1', ['One', 'Long']));
+    const done = answer([
+      [/Release ID/, '1'],
+      [/Tag like this\?/, 'y'],
+      [/Apply renames/, 'n'],
+    ]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run()).toBe('Tagged from Discogs release 1');
+    done();
+    expect(shown()).toContain('paired by title (02–03 ← 2 split)');
+    expect(written.get('02 - Long pt 1.mp3')).toMatchObject({ TITLE: 'Long (Part 1)', TRACKNUMBER: '2/3' });
+    expect(written.get('03 - Long pt 2.mp3')).toMatchObject({ TITLE: 'Long (Part 2)', TRACKNUMBER: '3/3' });
+  });
+
+  it.each([
+    ['takes a sure title pairing unasked', 'Medley', undefined],
+    ['asks when a row is less sure', 'Medley (Live)', [/Tag like this\?/, 'n'] as [RegExp, string]],
+  ])('--auto %s', async (_what, local, prompt) => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', `02 - ${local}.mp3`]);
+    vi.mocked(fetchRelease).mockResolvedValueOnce(release('1', ['One', 'Medley', 'Coda'], ['1', '2a', '2b']));
+    const done = answer(prompt ? [prompt, [/Continue anyway/, '']] : []);
+    const action = await discogsActionFor(auditOf(tracks), 'token');
+    await withAuto(() => action.run({ releaseId: '1' }));
+    done();
+    expect(written.get(`02 - ${local}.mp3`)?.TITLE).toBe(prompt ? undefined : 'Medley / Coda');
+  });
+
+  it('goes on to the count warning when the title pairing is declined', async () => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Medley.mp3']);
+    vi.mocked(fetchRelease).mockResolvedValueOnce(release('1', ['One', 'Medley', 'Coda'], ['1', '2a', '2b']));
+    const done = answer([
+      [/Release ID/, '1'],
+      [/Tag like this\?/, 'n'],
+      [/Continue anyway/, ''],
+    ]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run()).toBeUndefined();
+    done();
     expect(written.size).toBe(0);
   });
 
