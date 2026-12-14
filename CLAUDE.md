@@ -142,7 +142,9 @@ scripts/audit/src/
   similarity.ts   — scoreTracklist(): fuzzy match local track names vs Discogs
   track-align.ts  — alignByTitle(): files vs a tracklist of another length, paired by title (dynamic programming):
                     lettered tracks (3a–3c) or a clearly better joined title → one file titled "A / B / C";
-                    files whose titles minus a part marker ("pt 1") match one track → "Title (Part n)".
+                    files whose titles minus a part marker ("pt 1") match one track → "Title (Part n)" (up to
+                    12 files; joins up to 4 tracks). numberTracklist() reads positions that run on from 1
+                    as track ranges ("1-7", "8-9": one disc), not disc-track
                     tagFromTracklist() (repair/tagging.ts offerTitlePairing()) shows it and asks [Y/n] before
                     the count warning (--auto: unasked when every row ✓); not with extra copies or several discs
   progress.ts     — progressBar() ("▕███░░▏ n/m  p%"), LiveProgress (one redrawn stderr line)

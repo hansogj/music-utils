@@ -228,6 +228,8 @@ const DISC_PREFIX = /^(?:cd|disc|dvd)?\s*(\d+)\s*[-./:]/i;
 // again at 1 (CD1 / CD2 headings) begin a new disc. Anything else — vinyl sides
 // ("A1", "B2"), "CD1-3", blanks — is numbered by listing order, per disc.
 export function numberTracklist(tracklist: Array<{ position: string; title: string }>): NumberedTrack[] {
+  if (isRangeList(tracklist))
+    return tracklist.map((t, i) => ({ disc: 1, no: i + 1, title: t.title, position: t.position.trim() }));
   const numeric = tracklist.length > 0 && tracklist.every((t) => NUMERIC_POSITION.test(t.position.trim()));
   const counters = new Map<number, number>();
   let restartDisc = 1;
@@ -247,6 +249,24 @@ export function numberTracklist(tracklist: Array<{ position: string; title: stri
     counters.set(disc, no);
     return { disc, no, title: t.title, position };
   });
+}
+
+// Positions that are track ranges, not disc-track: "1-7", "8-9", "10-16" (one piece over
+// tracks 1–7 of the disc …). Read so when they run on from 1 without a gap or a restart, and
+// one at least spans tracks: "1-1", "1-2" is disc 1.
+const RANGE_POSITION = /^(\d+)(?:\s*[-–]\s*(\d+))?$/;
+function isRangeList(tracklist: Array<{ position: string }>): boolean {
+  let next = 1;
+  let spans = false;
+  for (const t of tracklist) {
+    const m = t.position.trim().match(RANGE_POSITION);
+    if (!m || parseInt(m[1], 10) !== next) return false;
+    const end = m[2] ? parseInt(m[2], 10) : next;
+    if (end < next) return false;
+    spans ||= end > next;
+    next = end + 1;
+  }
+  return spans;
 }
 
 // Whether a reading of the release's suites (see fitTracklist()) gives as many tracks as the

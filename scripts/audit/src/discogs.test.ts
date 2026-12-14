@@ -224,6 +224,13 @@ describe('numberTracklist', () => {
     expect(nums('1.01', '2.01')).toEqual(['1.1', '2.1']);
   });
 
+  it('reads positions that run on as track ranges ("1-7", "8-9"), one disc in listing order', () => {
+    expect(nums('1-7', '8-9', '10-16', '17-18', '19-24')).toEqual(['1.1', '1.2', '1.3', '1.4', '1.5']);
+    expect(nums('1', '2-3', '4')).toEqual(['1.1', '1.2', '1.3']);
+    expect(nums('1-2', '1-3')).toEqual(['1.2', '1.3']); // disc 1, not a range
+    expect(nums('1-1', '2-2')).toEqual(['1.1', '2.2']); // spans nothing: disc-track
+  });
+
   it('keeps gaps in numeric positions rather than renumbering', () => {
     expect(nums('1', '2', '4')).toEqual(['1.1', '1.2', '1.4']);
   });
