@@ -85,6 +85,47 @@ describe('alignByTitle', () => {
     ]);
   });
 
+  it('joins dotted parts of a track (Caillou: 10.1, 10.2, 10.3) into the one file', () => {
+    const tracks = numberTracklist([
+      { position: '1', title: 'Les Carpates' },
+      { position: '2', title: '200 Toiles' },
+      { position: '3.1', title: 'Nébuleuse Part 1.' },
+      { position: '3.2', title: '(silence)' },
+      { position: '3.3', title: 'Untitled' },
+    ]);
+    const rows = alignByTitle(['Les Carpates', '200 Toiles', 'Nébuleuse'], tracks)!;
+    expect(rows[2]).toMatchObject({
+      kind: 'join',
+      position: '3.1–3.3',
+      title: 'Nébuleuse Part 1. / (silence) / Untitled',
+    });
+  });
+
+  it('joins plain tracks titled as parts (Northern Lands Part I, Part II) into the one file', () => {
+    const tracks = numberTracklist([
+      { position: '1', title: 'Moving' },
+      { position: '2', title: 'Northern Lands Part I' },
+      { position: '3', title: 'Northern Lands Part II' },
+      { position: '4', title: 'Simple Life' },
+    ]);
+    const rows = alignByTitle(['Moving', 'Northern Lands', 'Simple Life'], tracks)!;
+    expect(rows[1]).toMatchObject({
+      kind: 'join',
+      position: '2–3',
+      title: 'Northern Lands Part I / Northern Lands Part II',
+      score: 1,
+    });
+  });
+
+  it('does not join plain tracks that are not parts of one piece', () => {
+    const tracks = numberTracklist([
+      { position: '1', title: 'Moving' },
+      { position: '2', title: 'Northern Lands' },
+      { position: '3', title: 'Southern Seas' },
+    ]);
+    expect(alignByTitle(['Moving', 'Northern Lands'], tracks)).toBeUndefined();
+  });
+
   it('joins unlettered tracks only when the joined title matches clearly better', () => {
     const tracks = numberTracklist([
       { position: '1', title: 'Intro' },
@@ -117,7 +158,9 @@ describe('withoutPartMarker', () => {
   it.each([
     ['Long Song pt 1', 'Long Song'],
     ['Long Song (Part 2)', 'Long Song'],
-    ['Long Song, Pt. II', 'Long Song,'],
+    ['Long Song, Pt. II', 'Long Song'],
+    ['Nébuleuse Part 1.', 'Nébuleuse'],
+    ['Rampart IV', 'Rampart IV'],
     ['Long Song (cont.)', 'Long Song'],
     ['Partisan', 'Partisan'],
   ])('%s → %s', (title, want) => expect(withoutPartMarker(title)).toBe(want));
