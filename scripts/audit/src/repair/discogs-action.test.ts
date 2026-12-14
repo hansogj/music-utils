@@ -296,6 +296,22 @@ describe('discogsActionFor — the tracklist', () => {
     expect(written.get(`02 - ${local}.mp3`)?.TITLE).toBe(prompt ? undefined : 'Medley / Coda');
   });
 
+  it('splits a track Discogs gives as a range ("1-3") over the files that hold its parts', async () => {
+    const files = ['01 - Ark, Part 1.mp3', '02 - Ark, Part 2.mp3', '03 - Ark, Part 3.mp3', '04 - Coda.mp3'];
+    const tracks = await album('1976 Sacred Baboon', files);
+    vi.mocked(fetchRelease).mockResolvedValueOnce(release('1', ['Ark', 'Coda'], ['1-3', '4']));
+    const done = answer([
+      [/Release ID/, '1'],
+      [/Tag like this\?/, ''],
+      [/Apply renames/, 'n'],
+    ]);
+    expect(await (await discogsActionFor(auditOf(tracks), 'token')).run()).toBe('Tagged from Discogs release 1');
+    done();
+    expect(shown()).toContain('paired by title (01–03 ← 1-3 split)');
+    expect(written.get(files[2])).toMatchObject({ TITLE: 'Ark (Part 3)', TRACKNUMBER: '3/4', DISCNUMBER: '1/1' });
+    expect(written.get(files[3])).toMatchObject({ TITLE: 'Coda', TRACKNUMBER: '4/4' });
+  });
+
   it('goes on to the count warning when the title pairing is declined', async () => {
     const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Medley.mp3']);
     vi.mocked(fetchRelease).mockResolvedValueOnce(release('1', ['One', 'Medley', 'Coda'], ['1', '2a', '2b']));

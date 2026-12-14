@@ -13,7 +13,10 @@ export interface AlignedTrack extends NumberedTrack {
   parts: NumberedTrack[];
 }
 
-const MAX_GROUP = 4;
+// Most tracks one file holds (a join), and most files one track is split over: Discogs lists
+// a piece of seven files as one track "1-7".
+const MAX_JOIN = 4;
+const MAX_SPLIT = 12;
 // Every row must match at least this well, or there is no alignment.
 const MIN_ROW = 0.5;
 // A split file's title, its part marker left out, must match the track this well.
@@ -47,7 +50,7 @@ function moves(local: string[], tracks: NumberedTrack[], i: number, j: number): 
   const out: Move[] = [];
   const one = dice(local[i], tracks[j].title);
   if (one >= MIN_ROW) out.push({ files: 1, tracks: 1, score: one });
-  for (let k = 2; k <= MAX_GROUP && j + k <= tracks.length; k++) {
+  for (let k = 2; k <= MAX_JOIN && j + k <= tracks.length; k++) {
     const group = tracks.slice(j, j + k);
     const joined = dice(local[i], group.map((t) => t.title).join(' / '));
     const lettered = letteredSiblings(group);
@@ -55,7 +58,7 @@ function moves(local: string[], tracks: NumberedTrack[], i: number, j: number): 
     const score = Math.max(one, joined);
     if (score >= MIN_ROW) out.push({ files: 1, tracks: k, score });
   }
-  for (let k = 2; k <= MAX_GROUP && i + k <= local.length; k++) {
+  for (let k = 2; k <= MAX_SPLIT && i + k <= local.length; k++) {
     const scores = local.slice(i, i + k).map((t) => dice(withoutPartMarker(t), tracks[j].title));
     if (scores.some((s) => s < MIN_SPLIT)) break;
     out.push({ files: k, tracks: 1, score: scores.reduce((a, b) => a + b, 0) / k });

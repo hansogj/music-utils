@@ -62,6 +62,29 @@ describe('alignByTitle', () => {
     expect(describeAlignment(rows, (i) => i + 1)).toEqual(['02–03 ← 2 split']);
   });
 
+  it('splits a track Discogs gives as a range over as many files (Signal 66: "1-7")', () => {
+    const tracks = numberTracklist([
+      { position: '1-7', title: 'Signal 66' },
+      { position: '8-9', title: 'Ark' },
+      { position: '10-16', title: 'North Car Roulette' },
+    ]);
+    const local = [
+      ...[1, 2, 3, 4, 5, 6, 7].map((n) => `Signal 66, Part ${n}`),
+      'Ark, Part 1',
+      'Ark, Part 2',
+      ...[1, 2, 3, 4, 5, 6, 7].map((n) => `North Car Roulette, Part ${n}`),
+    ];
+    const rows = alignByTitle(local, tracks)!;
+    expect(rows).toHaveLength(16);
+    expect(rows[6]).toMatchObject({ no: 7, title: 'Signal 66 (Part 7)', kind: 'split', score: 1 });
+    expect(rows[8]).toMatchObject({ no: 9, title: 'Ark (Part 2)' });
+    expect(describeAlignment(rows, (i) => i + 1)).toEqual([
+      '01–07 ← 1-7 split',
+      '08–09 ← 8-9 split',
+      '10–16 ← 10-16 split',
+    ]);
+  });
+
   it('joins unlettered tracks only when the joined title matches clearly better', () => {
     const tracks = numberTracklist([
       { position: '1', title: 'Intro' },
