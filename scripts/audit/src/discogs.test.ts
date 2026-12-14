@@ -231,6 +231,13 @@ describe('numberTracklist', () => {
     expect(nums('1-1', '2-2')).toEqual(['1.1', '2.2']); // spans nothing: disc-track
   });
 
+  it('reads dotted parts of a track among plain numbers ("10.1") as one disc, not disc 10', () => {
+    expect(nums('1', '2', '3.1', '3.2', '3.3')).toEqual(['1.1', '1.2', '1.3', '1.4', '1.5']);
+    expect(nums('1.1', '1.2', '2', '3.1', '4.1', '4.2')).toEqual(['1.1', '1.2', '1.3', '1.4', '1.5', '1.6']);
+    expect(nums('1.01', '1.02', '2.01')).toEqual(['1.1', '1.2', '2.1']); // only dotted: disc.track
+    expect(nums('1', '2', '4.1')).toEqual(['1.1', '1.2', '4.1']); // doesn't run on
+  });
+
   it('keeps gaps in numeric positions rather than renumbering', () => {
     expect(nums('1', '2', '4')).toEqual(['1.1', '1.2', '1.4']);
   });

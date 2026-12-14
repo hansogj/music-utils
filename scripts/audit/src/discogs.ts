@@ -228,7 +228,7 @@ const DISC_PREFIX = /^(?:cd|disc|dvd)?\s*(\d+)\s*[-./:]/i;
 // again at 1 (CD1 / CD2 headings) begin a new disc. Anything else — vinyl sides
 // ("A1", "B2"), "CD1-3", blanks — is numbered by listing order, per disc.
 export function numberTracklist(tracklist: Array<{ position: string; title: string }>): NumberedTrack[] {
-  if (isRangeList(tracklist))
+  if (isRangeList(tracklist) || isSubPositionList(tracklist))
     return tracklist.map((t, i) => ({ disc: 1, no: i + 1, title: t.title, position: t.position.trim() }));
   const numeric = tracklist.length > 0 && tracklist.every((t) => NUMERIC_POSITION.test(t.position.trim()));
   const counters = new Map<number, number>();
@@ -267,6 +267,32 @@ function isRangeList(tracklist: Array<{ position: string }>): boolean {
     next = end + 1;
   }
   return spans;
+}
+
+// Plain numbers with dotted parts of one of them: "9", "10.1", "10.2", "10.3" (hidden tracks in
+// track 10), not disc 10. Read so when the plain numbers and each dotted group run on from 1;
+// a list of only dotted positions ("1.01", "2.01") is disc.track.
+const SUB_POSITION = /^(\d+)(?:\.(\d+))?$/;
+export function isSubPositionList(tracklist: Array<{ position: string }>): boolean {
+  const parts = tracklist.map((t) => t.position.trim().match(SUB_POSITION));
+  if (parts.some((m) => !m) || !parts.some((m) => !m![2]) || !parts.some((m) => m![2])) return false;
+  // next: the number the next plain track or new dotted group has; part: the last part number.
+  let next = 1;
+  let part = 0;
+  for (const m of parts as RegExpMatchArray[]) {
+    const no = parseInt(m[1], 10);
+    const sub = m[2] ? parseInt(m[2], 10) : 0;
+    if (part > 0 && !(sub && no === next - 1)) part = 0; // the group before has ended
+    if (part > 0) {
+      if (sub !== part + 1) return false;
+      part = sub;
+      continue;
+    }
+    if (no !== next || (sub && sub !== 1)) return false;
+    next++;
+    part = sub;
+  }
+  return true;
 }
 
 // Whether a reading of the release's suites (see fitTracklist()) gives as many tracks as the
