@@ -237,7 +237,7 @@ The input starts with the brackets the folder has (`[FLAC]`), to edit or add to:
 
 Regret a choice? Answer `o` at any prompt (the menus list it as `[o] Start album over`; yes/no and typed-in prompts take it too) to go back to the album's opening table: the album is scanned again and its issues shown from the top. A folder rename you agreed to but that hasn't run yet is dropped; tags and file renames already written stay (tag again from Discogs to overwrite them).
 
-Done with an album? When every issue is fixed, the next album follows without a prompt; with issues left, `[Enter] Next album   [r] Retry` asks once. To stop, answer `q` (or press Ctrl+C) at any prompt and confirm: a folder rename you agreed to for the album runs first, and the session summary follows. Ctrl+C while no prompt waits (a Discogs fetch, the scan) ends the run at once.
+Done with an album? When every issue is fixed, the next album follows without a prompt; with issues left, they are listed (one line each) and `[Enter] Next album   [r] Retry` asks once. To stop, answer `q` (or press Ctrl+C) at any prompt and confirm: a folder rename you agreed to for the album runs first, and the session summary follows. Ctrl+C while no prompt waits (a Discogs fetch, the scan) ends the run at once.
 
 **A rename onto a folder that is there already.** An album rename (Discogs, year, disc separator, brackets, unsafe name) or a move into another artist folder can meet a folder of that name. music-audit compares the two (Discogs release and master, from `info.txt` or the tags, track count, size) and asks:
 

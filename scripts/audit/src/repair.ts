@@ -340,11 +340,17 @@ async function printAlbumHeader(audit: AlbumAudit, ctx: RepairAlbumContext): Pro
   console.log(chalk.dim('  At any prompt: o starts this album over, q quits.'));
 }
 
-function printIssue(issue: Issue): void {
+// "[HIGH] [03 - x.mp3] Missing tags: …": the issue as its menu shows it, and as the end of
+// the album lists the ones left.
+function issueLine(issue: Issue): string {
   const sevColor =
     issue.severity === 'SEVERE' ? chalk.red.bold : issue.severity === 'HIGH' ? chalk.yellow.bold : chalk.cyan;
   const file = issue.file ? chalk.dim(` [${issue.file}]`) : '';
-  console.log(`\n  ${sevColor(`[${issue.severity}]`)}${file} ${issue.message}`);
+  return `${sevColor(`[${issue.severity}]`)}${file} ${issue.message}`;
+}
+
+function printIssue(issue: Issue): void {
+  console.log(`\n  ${issueLine(issue)}`);
 }
 
 // After a fix: re-scan the album, or without a re-scan drop the issue when the fix went well.
@@ -498,7 +504,8 @@ async function askAfterPass(audit: AlbumAudit): Promise<'retry' | 'next'> {
     return 'next';
   }
   const sevCount = left.filter((i) => i.severity !== 'MODERATE').length;
-  console.log(chalk.yellow(`\n  ${left.length} issue(s) not fixed${sevCount ? ` (${sevCount} high/severe)` : ''}.`));
+  console.log(chalk.yellow(`\n  ${left.length} issue(s) not fixed${sevCount ? ` (${sevCount} high/severe)` : ''}:`));
+  for (const issue of left) console.log(`    ${issueLine(issue)}`);
   const go = (
     await ask('  [Enter] Next album   [r] Retry   [i] Skip and ignore   [o] Start album over   [q] Quit: ')
   ).toLowerCase();
