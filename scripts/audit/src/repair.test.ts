@@ -236,7 +236,10 @@ describe('repairAlbum — Yezda Urfa: Discogs tags, then a year rename', () => {
 
     expect(await repairAlbum(audit, ctx())).toBe('next');
     done();
-    expect(output.join('\n')).toMatch(/2 issue\(s\) not fixed/);
+    // …and which: one line each, as the issue menu shows them.
+    expect(output.join('\n')).toMatch(
+      /2 issue\(s\) not fixed \(\d high\/severe\):\n {4}\[(SEVERE|HIGH|MODERATE)\].+\n {4}\[(SEVERE|HIGH|MODERATE)\].+/,
+    );
     expect(events.map((e) => e.result)).toEqual(['skipped', 'skipped']);
     // One prompt to go on: no "[Enter] Next album   [q] Quit" after it.
     expect(asked.at(-1)).toBe(
