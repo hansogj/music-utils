@@ -1,5 +1,16 @@
 # @hansogj/music-audit
 
+## 0.8.0
+
+### Minor Changes
+
+- 020d2de: "N issue(s) not fixed" at the end of an album lists the issues left, one line each.
+
+### Patch Changes
+
+- a715ec3: Dotted parts among plain numbers ("9", "10.1", "10.2") are read as one disc, not disc 10, and title pairing joins dotted parts and plain tracks titled as parts ("Northern Lands Part I" / "Part II") held in one file.
+- 267ba78: Discogs positions that are track ranges ("1-7", "8-9", "10-16") are read as one disc, not as disc-track, and a track split over up to 12 files is paired by title ("Signal 66, Part 1" … "Part 7" → "Signal 66 (Part n)").
+
 ## 0.7.0
 
 ### Minor Changes
