@@ -24,7 +24,7 @@ import {
 import { writeInfoTxt } from '../info-txt.js';
 import { LiveProgress } from '../progress.js';
 import { interactive } from '../rate-limit.js';
-import { type AlbumAudit } from '../types.js';
+import { type AlbumAudit, type DiscogsSearchResult } from '../types.js';
 import {
   albumMetaFromLayout,
   askNameChanges,
@@ -68,14 +68,28 @@ export function taggedReleaseId(audit: AlbumAudit): SuggestedRelease | undefined
   return ids.size === 1 ? { id: [...ids][0] as string, source: 'tags' } : undefined;
 }
 
-// --auto: the ★ search hit, when it is sure: a 100% title match with as many tracks as
-// the folder, for an album without a release ID that isn't one disc folder of a set.
+// --auto: the least title match (rounded %) the ★ hit needs, and how far below it every
+// hit from another album (master) must be.
+export const AUTO_MIN_MATCH = 95;
+export const AUTO_MARGIN = 10;
+
+const matchPct = (hit: { matchScore?: number }): number | undefined =>
+  hit.matchScore === undefined ? undefined : Math.round(hit.matchScore * 100);
+
+// --auto: the ★ search hit, when it is sure: a title match of AUTO_MIN_MATCH% or more with
+// exactly as many tracks as the folder, no hit from another album within AUTO_MARGIN points,
+// for an album without a release ID that isn't one disc folder of a set.
 export function autoRelease(audit: AlbumAudit): string | undefined {
-  const top = audit.discogsResults?.[0];
+  const [top, ...rest] = audit.discogsResults ?? [];
   if (!top || audit.releaseId) return undefined;
   if (parseInt(albumMetaFromLayout(audit.layout).noOfDiscs, 10) > 1) return undefined;
-  if (top.matchScore === undefined || Math.round(top.matchScore * 100) !== 100) return undefined;
-  return top.trackCount === audit.tracks.length ? String(top.id) : undefined;
+  const pct = matchPct(top);
+  if (pct === undefined || pct < AUTO_MIN_MATCH) return undefined;
+  if (top.trackCount !== audit.tracks.length) return undefined;
+  const otherAlbum = (hit: DiscogsSearchResult) =>
+    hit.id !== top.id && (top.masterId === undefined || hit.masterId !== top.masterId);
+  const close = rest.some((hit) => otherAlbum(hit) && (matchPct(hit) ?? -Infinity) > pct - AUTO_MARGIN);
+  return close ? undefined : String(top.id);
 }
 
 export async function discogsActionFor(
