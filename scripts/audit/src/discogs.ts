@@ -552,27 +552,28 @@ export function searchTitle(title: string): string {
   return `${cleanArtistName(artist)} - ${cleanTitleArtists(title.slice(sep + 3), [artist])}`;
 }
 
-export async function searchDiscogs(
-  artist: string,
-  albumFolder: string,
-  token: string,
-  localTrackNames: string[] = [],
-  limit = 5,
-  scoreCandidates = 3,
-): Promise<DiscogsSearchResult[]> {
-  const title = cleanAlbumTitle(albumFolder);
+// Hits per search request.
+export const SEARCH_LIMIT = 10;
 
+// One release search: artist + title, of one format when given; hidden formats left out.
+async function searchReleases(
+  artist: string,
+  title: string,
+  token: string,
+  limit: number,
+  format?: string,
+): Promise<DiscogsSearchResult[]> {
   const url = new URL(`${API}/database/search`);
   url.searchParams.set('type', 'release');
   url.searchParams.set('artist', artist);
   url.searchParams.set('release_title', title);
+  if (format) url.searchParams.set('format', format);
   url.searchParams.set('per_page', String(limit));
 
   const res = await discogsGet(url.toString(), authHeaders(token));
-
   const data = (await res.json()) as SearchResponse;
 
-  const results: DiscogsSearchResult[] = (data.results ?? [])
+  return (data.results ?? [])
     .slice(0, limit)
     .filter((r) => !isHiddenFormat(r))
     .map((r) => ({
@@ -586,6 +587,25 @@ export async function searchDiscogs(
       style: r.style,
       ...(r.format ? { format: r.format } : {}),
     }));
+}
+
+// CDs first: the library's files most likely come from one, and a search of every format
+// can bury the CD under vinyl reissues. When no CD hit has a master (or there is no CD hit),
+// every format is searched too (File, SACD, vinyl), its hits after the CD ones.
+export async function searchDiscogs(
+  artist: string,
+  albumFolder: string,
+  token: string,
+  localTrackNames: string[] = [],
+  limit = SEARCH_LIMIT,
+  scoreCandidates = 3,
+): Promise<DiscogsSearchResult[]> {
+  const title = cleanAlbumTitle(albumFolder);
+
+  const cd = await searchReleases(artist, title, token, limit, 'CD');
+  const results = cd.some((r) => r.masterId)
+    ? cd
+    : [...cd, ...(await searchReleases(artist, title, token, limit)).filter((r) => !cd.some((c) => c.id === r.id))];
   const candidates = withOwnedReleases(results, artist, title);
 
   const ranked =
