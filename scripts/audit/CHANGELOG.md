@@ -1,5 +1,12 @@
 # @hansogj/music-audit
 
+## 0.9.0
+
+### Minor Changes
+
+- a278a9d: `--auto` tags from the ★ hit at a title match of 95% or more (was 100%), still with exactly as many tracks as the folder, when no hit from another album is within 10 points.
+- bc9f140: The Discogs search looks for CD releases first (10 hits), and searches every format as well only when no CD hit has a master, so a CD is no longer buried under vinyl reissues.
+
 ## 0.8.0
 
 ### Minor Changes
