@@ -67,7 +67,10 @@ beforeEach(() => {
   resetDiscogsCaches();
   vi.stubEnv('HOME', mkdtempSync(path.join(os.tmpdir(), 'discogs-test-')));
   fetchMock = vi.fn(async (url: string) => {
-    const body = RESPONSES[new URL(url).pathname];
+    // A search of one format answers from "<path>?format=X" when there is one.
+    const { pathname, searchParams } = new URL(url);
+    const format = searchParams.get('format');
+    const body = (format && RESPONSES[`${pathname}?format=${format}`]) || RESPONSES[pathname];
     return body
       ? new Response(JSON.stringify(body), { status: 200 })
       : new Response('not found', { status: 404, statusText: 'Not Found' });
@@ -377,6 +380,47 @@ describe('CD and File releases before vinyl', () => {
       delete RESPONSES['/database/search'];
       for (const id of [911, 912, 913, 915]) delete RESPONSES[`/releases/${id}`];
     }
+  });
+});
+
+describe('searchDiscogs: CDs first', () => {
+  const searches = () =>
+    fetchMock.mock.calls.map(([url]) => new URL(url as string)).filter((u) => u.pathname === '/database/search');
+  const hit = (id: number, format: string, master_id?: number) => ({
+    id,
+    title: 'Yes - Yessongs',
+    format: [format],
+    ...(master_id ? { master_id } : {}),
+  });
+
+  afterEach(() => {
+    for (const p of ['/database/search', '/database/search?format=CD']) delete RESPONSES[p];
+  });
+
+  it('searches CDs only, 10 hits, and stops there when a CD hit has a master', async () => {
+    RESPONSES['/database/search?format=CD'] = { results: [hit(931, 'CD', 35063)] };
+    RESPONSES['/database/search'] = { results: [hit(932, 'Vinyl', 35063)] };
+    const results = await searchDiscogs('Yes', '1973 Yessongs', 'token');
+    expect(results.map((r) => r.id)).toEqual([931]);
+    expect(searches()).toHaveLength(1);
+    expect(searches()[0].searchParams.get('format')).toBe('CD');
+    expect(searches()[0].searchParams.get('per_page')).toBe('10');
+  });
+
+  it('searches every format too when no CD hit has a master: CD hits first, no duplicates', async () => {
+    RESPONSES['/database/search?format=CD'] = { results: [hit(941, 'CD')] };
+    RESPONSES['/database/search'] = { results: [hit(942, 'Vinyl', 35063), hit(941, 'CD'), hit(943, 'File')] };
+    const results = await searchDiscogs('Yes', '1973 Yessongs', 'token');
+    expect(results.map((r) => r.id)).toEqual([941, 943, 942]);
+    expect(searches().map((u) => u.searchParams.get('format'))).toEqual(['CD', null]);
+  });
+
+  it('takes the hits of every format when there is no CD', async () => {
+    RESPONSES['/database/search?format=CD'] = { results: [] };
+    RESPONSES['/database/search'] = { results: [hit(951, 'Vinyl', 35063), hit(952, 'File')] };
+    const results = await searchDiscogs('Yes', '1973 Yessongs', 'token');
+    expect(results.map((r) => r.id).sort()).toEqual([951, 952]);
+    expect(searches()).toHaveLength(2);
   });
 });
 
