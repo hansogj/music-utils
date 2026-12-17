@@ -447,13 +447,30 @@ describe('discogsActionFor — the tracklist', () => {
 
   it.each([
     ['a 100% hit with as many tracks', {}, '5'],
-    ['a 99% hit', { matchScore: 0.99 }, undefined],
-    ['another track count', { trackCount: 3 }, undefined],
+    ['a 96% hit', { matchScore: 0.96 }, '5'],
+    ['a 95% hit (rounded)', { matchScore: 0.945 }, '5'],
+    ['a 94% hit', { matchScore: 0.94 }, undefined],
+    ['a 96% hit with another track count', { matchScore: 0.96, trackCount: 3 }, undefined],
+    ['another track count', { trackCount: 1 }, undefined],
     ['no score', { matchScore: undefined }, undefined],
   ])('--auto takes %s: %s', async (_what, hit, expected) => {
     const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Two.mp3']);
     const results = [
       { id: 5, title: 'Yezda Urfa - Sacred Baboon', releaseUrl: '', matchScore: 0.996, trackCount: 2, ...hit },
+    ];
+    expect(autoRelease(auditOf(tracks, { discogsResults: results }))).toBe(expected);
+  });
+
+  it.each([
+    ['another album within 10 points', { id: 6, masterId: 2, matchScore: 0.9 }, undefined],
+    ['another album 11 points lower', { id: 6, masterId: 2, matchScore: 0.85 }, '5'],
+    ['the same album (master) within 10 points', { id: 6, masterId: 1, matchScore: 0.96 }, '5'],
+    ['another hit without a score', { id: 6, masterId: 2, matchScore: undefined }, '5'],
+  ])('--auto with %s: %s', async (_what, second, expected) => {
+    const tracks = await album('1976 Sacred Baboon', ['01 - One.mp3', '02 - Two.mp3']);
+    const results = [
+      { id: 5, masterId: 1, title: 'Yezda Urfa - Sacred Baboon', releaseUrl: '', matchScore: 0.96, trackCount: 2 },
+      { title: 'Other', releaseUrl: '', trackCount: 2, ...second },
     ];
     expect(autoRelease(auditOf(tracks, { discogsResults: results }))).toBe(expected);
   });
