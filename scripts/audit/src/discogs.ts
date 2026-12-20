@@ -18,7 +18,7 @@ import { userHome } from './env.js';
 import { CLEAR_LINE } from './progress.js';
 import { RateLimiter } from './rate-limit.js';
 import { scoreTracklist } from './similarity.js';
-import type { DiscogsSearchResult, OriginalYear } from './types.js';
+import type { DiscogsSearchResult, OriginalYear, YearSource } from './types.js';
 
 const API = 'https://api.discogs.com';
 const UA = 'MusicLibraryAudit/1.0 +https://github.com/hansogj/music-utils';
@@ -134,6 +134,30 @@ export function fetchMaster(masterId: number, token: string): Promise<MasterInfo
       }));
     cached.catch(() => masterCache.delete(masterId)); // don't cache failures
     masterCache.set(masterId, cached);
+  }
+  return cached;
+}
+
+// A master without a year of its own (Discogs leaves some at 0): the year of its earliest
+// version instead. Cached per session; a failed request counts as no year.
+const earliestVersionCache = new Map<number, Promise<string | undefined>>();
+
+export function fetchEarliestVersionYear(masterId: number, token: string): Promise<string | undefined> {
+  let cached = earliestVersionCache.get(masterId);
+  if (!cached) {
+    cached = discogsGet(
+      `${API}/masters/${masterId}/versions?sort=released&sort_order=asc&per_page=10`,
+      authHeaders(token),
+    )
+      .then((res) => res.json() as Promise<{ versions?: Array<{ released?: string | number }> }>)
+      .then(({ versions }) => {
+        const years = (versions ?? [])
+          .map((v) => String(v.released ?? '').match(/^\d{4}/)?.[0])
+          .filter((y): y is string => !!y && y !== '0000');
+        return years.length > 0 ? years.reduce((a, b) => (b < a ? b : a)) : undefined;
+      })
+      .catch(() => undefined);
+    earliestVersionCache.set(masterId, cached);
   }
   return cached;
 }
@@ -642,7 +666,8 @@ export interface ReleaseInfo {
   // for the reading that fits the files (without it, `tracklist` as it is).
   tracklist: RawTrack[];
   rawTracklist?: RawTrack[];
-  year?: string; // original year: the master's, falling back to the release's own
+  year?: string; // original year: the master's, else its earliest version's, else the release's own
+  yearSource?: YearSource; // where `year` came from
   releaseYear?: string; // year of this specific pressing/reissue
   masterId?: number;
   title?: string; // album title: the master's, falling back to the release's own
@@ -665,11 +690,22 @@ export async function fetchRelease(releaseId: string, token: string): Promise<Re
   const data = await getRelease(releaseId, token);
   const releaseYear = data.year && String(data.year) !== '0' ? String(data.year) : undefined;
   const master = data.master_id ? await fetchMaster(data.master_id, token) : undefined;
+  // A master without a year: its earliest version's, never a reissue's own year unasked.
+  const earliest = data.master_id && !master?.year ? await fetchEarliestVersionYear(data.master_id, token) : undefined;
+  const year = master?.year ?? earliest ?? releaseYear;
+  const yearSource: YearSource | undefined = master?.year
+    ? 'master'
+    : earliest
+      ? 'versions'
+      : releaseYear
+        ? 'release'
+        : undefined;
   return {
     releaseId,
     tracklist: flattenTracklist(data.tracklist ?? []),
     rawTracklist: data.tracklist ?? [],
-    year: master?.year ?? releaseYear,
+    year,
+    ...(yearSource ? { yearSource } : {}),
     releaseYear,
     ...(data.master_id ? { masterId: data.master_id } : {}),
     // The master's title is cleaned with the master's artists; the release's as well, in case
@@ -718,11 +754,14 @@ async function saveYearCache(cache: Record<string, OriginalYear>): Promise<void>
 
 export async function fetchOriginalYear(releaseId: string, token: string): Promise<OriginalYear> {
   const cache = await loadYearCache();
-  if (cache[releaseId]) return cache[releaseId];
+  const cached = cache[releaseId];
+  // Entries from before yearSource took a master's missing year from the reissue: fetched again.
+  if (cached && (cached.yearSource || !cached.masterId)) return cached;
   const release = await fetchRelease(releaseId, token);
   const original: OriginalYear = {
     releaseId,
     year: release.year,
+    ...(release.yearSource ? { yearSource: release.yearSource } : {}),
     releaseYear: release.releaseYear,
     ...(release.masterId ? { masterId: release.masterId } : {}),
   };
@@ -808,6 +847,7 @@ export function discogsCoverSource(token: string): CoverSource {
 /** Test helper: forget in-memory caches. */
 export function resetDiscogsCaches(): void {
   masterCache.clear();
+  earliestVersionCache.clear();
   releaseCache.clear();
   discogsLimiter.reset();
   yearCache = undefined;

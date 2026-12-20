@@ -253,6 +253,31 @@ describe('YEAR_NOT_ORIGINAL', () => {
     expect(written.get('01 - One.mp3')).toEqual({ DATE: '1976', ORIGINALDATE: '1976' });
     expect(await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8')).toMatch(/year kept: 1989/);
   });
+
+  describe('a master without a year', () => {
+    const fromVersions = { ...original, year: '1972', yearSource: 'versions' as const, releaseYear: '2005' };
+
+    it('says where the year came from, and Enter keeps the folder’s year', async () => {
+      await album('1971 La Bibbia', ['01 - One.mp3']);
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const [action] = await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf([], { originalYear: fromVersions }));
+      expect(action.label).toBe('Check the year against Discogs: 1971 → 1972 (earliest version)');
+      answers('');
+      expect(await action.run()).toBe('Year 1971 kept');
+      const shown = log.mock.calls.map((c) => String(c[0])).join('\n');
+      log.mockRestore();
+      expect(shown).toMatch(/master m1 has no year/);
+      expect(shown).toMatch(/Earliest version: 1972 \(release 1: 2005\)/);
+      expect(written.get('01 - One.mp3')).toEqual({ DATE: '1971', ORIGINALDATE: '1971' });
+    });
+
+    it('d takes the Discogs year; another answer asks again', async () => {
+      await album('1971 La Bibbia', ['01 - One.mp3']);
+      const [action] = await repairActions(issue('YEAR_NOT_ORIGINAL'), auditOf([], { originalYear: fromVersions }));
+      answers('x', 'd', 'n');
+      expect(await action.run()).toBe('Set DATE/ORIGINALDATE to 1972 (folder keeps 1971)');
+    });
+  });
 });
 
 describe('NAME_TAG_MISMATCH', () => {

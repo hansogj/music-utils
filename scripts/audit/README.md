@@ -178,6 +178,17 @@ Track numbers follow the files. `--auto` takes the pairing unasked when every ro
 
   `l` / `r` (only when the year changes) keep the old year as a bracket, added last, after the disc part and any brackets the folder has: `1992 Tourmato (Disc 1∕2) [FLAC] [live 1979]`. `c` puts the brackets as they are (`[FLAC]`, or `[2005]` when there are none) in the input line to edit; what you enter replaces them (plain text becomes one bracket, an empty line removes them). With both answers no, the summary still offers `c`. Folder name only: the ALBUM tag gets no bracket. The other discs of a set get the same answers without asking. A year kept against Discogs (no to the year, or `n` here) is noted in `info.txt` (`year kept: 2005 (original 2002)`), and the year check leaves it alone from then on. `YEAR_NOT_ORIGINAL` asks the same (year, then the summary); after a Discogs retag has answered the year it isn't asked again
 
+  Some Discogs masters have no year. Then the year is the master's earliest version's (a 1971 LP, not the 2005 reissue you entered), and when it still differs from the folder's the question says so, with Enter keeping the folder's year (`--auto` too):
+
+  ```
+  Discogs year differs from local folder, and master m345297 has no year.
+    Earliest version: 1972 (release 923421: 2005)
+    [k] keep the folder's year 1971 (Enter)   [d] use Discogs' 1972
+  Year [k/d]:
+  ```
+
+  When no version has a year either, the release's own year is offered the same way, and the year check doesn't flag the album
+
 - **Extra copies** — when tagging from Discogs, a file without a track number whose title matches a release track that already has a file is an extra copy: it is not tagged, and the track total stays the release's
 - **One artist name** — when tagging from Discogs, the artist folder, the ARTIST/ALBUMARTIST tags and the `info.txt` header always get the same name (players such as DS Audio group by the tag). When Discogs' first credited artist, the folder and the tags don't all agree, you choose before anything is written:
 

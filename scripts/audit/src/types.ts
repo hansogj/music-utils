@@ -60,9 +60,14 @@ export interface DiscogsSearchResult {
 }
 
 // Original release year resolved from a release ID already in the album's tags.
+// Where an original year came from: the master's year, the earliest version of a master
+// without one, or the release's own (no master, or neither gives a year).
+export type YearSource = 'master' | 'versions' | 'release';
+
 export interface OriginalYear {
   releaseId: string;
-  year?: string; // master year, falling back to the release year
+  year?: string; // master year, else its earliest version's, else the release year
+  yearSource?: YearSource;
   releaseYear?: string;
   masterId?: number;
 }

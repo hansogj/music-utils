@@ -42,6 +42,9 @@ export function checkOriginalYear(
   infoTxt?: string,
 ): Issue[] {
   if (!original?.year) return [];
+  // A master without a year whose versions give none either: the release's own year is a
+  // reissue's, not the original.
+  if (original.masterId && original.yearSource === 'release') return [];
   const inFolder = folderYear(layout.albumFolder);
   const inTags = [...new Set(tracks.map((t) => yearOf(t.tags.year)).filter((y): y is string => !!y))];
   // A missing folder year is MISSING_YEAR_PREFIX's job; only flag years that are wrong, and
@@ -52,7 +55,11 @@ export function checkOriginalYear(
   ];
   if (wrong.length === 0) return [];
 
-  const source = original.masterId ? `master m${original.masterId}` : `release r${original.releaseId}`;
+  const source = !original.masterId
+    ? `release r${original.releaseId}`
+    : original.yearSource === 'versions'
+      ? `earliest version of master m${original.masterId}`
+      : `master m${original.masterId}`;
   const renamed =
     inFolder && inFolder !== original.year ? withFolderYear(layout.albumFolder, original.year) : undefined;
   return [
