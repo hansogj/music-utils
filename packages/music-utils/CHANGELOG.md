@@ -1,5 +1,11 @@
 # @hansogj/music-utils
 
+## 2.3.7
+
+### Patch Changes
+
+- aa507fa: "Den" is a known article: the letter check files "Den Flygande Bokrullen" under F, and `artist.articles` lists it by default.
+
 ## 2.3.6
 
 ### Patch Changes

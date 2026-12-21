@@ -1,5 +1,15 @@
 # @hansogj/music-audit
 
+## 0.11.0
+
+### Minor Changes
+
+- aa507fa: Artist under the wrong letter folder: `[2]` keeps the album where it is and goes on; noted in info.txt (`letter kept: F (expected D)`), so later audits don't raise it again.
+
+### Patch Changes
+
+- aa507fa: "Den" is a known article: the letter check files "Den Flygande Bokrullen" under F, and `artist.articles` lists it by default.
+
 ## 0.10.0
 
 ### Minor Changes
