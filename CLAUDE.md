@@ -247,7 +247,8 @@ scripts/audit/src/
                     ID from info.txt/tags; brackets ignored unless two folders claim one
                     disc) → expected start, suggested release; siblingWithRelease()
   checks/
-    folder.ts     — WRONG_LETTER_DIR, MISSING_YEAR_PREFIX, WRONG_DISC_SEPARATOR (also a
+    folder.ts     — WRONG_LETTER_DIR (not for a letter kept in info.txt: keptLetters(); repair's
+                    [2] noteLetterKept()), MISSING_YEAR_PREFIX, WRONG_DISC_SEPARATOR (also a
                     lower-case "(disc n∕m)"), WRONG_AUX_BRACKETS
     unsafe-names.ts — UNSAFE_ARTIST_NAME / UNSAFE_FOLDER_NAME / UNSAFE_FILE_NAME (HIGH): " * : < > ? \ |,
                     a trailing space, and (not artists: "I.P.A.") a trailing "."; also the

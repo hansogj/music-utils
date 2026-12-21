@@ -86,8 +86,10 @@ export async function auditAlbum(layout: AlbumLayout, opts: AuditAlbumOptions = 
   const wavs = await listWavFiles(layout.albumPath);
   const issues: Issue[] = [];
 
+  const infoTxt = await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8').catch(() => undefined);
+
   issues.push(...checkWavFiles(wavs));
-  issues.push(...checkFolderFormat(layout));
+  issues.push(...checkFolderFormat(layout, infoTxt));
   issues.push(...checkUnsafeNames(layout, tracks));
 
   // Consolidate tag issues to album level so repair only prompts once per album.
@@ -112,7 +114,6 @@ export async function auditAlbum(layout: AlbumLayout, opts: AuditAlbumOptions = 
   if (covers)
     issues.push(...(await checkCovers(layout, tracks, !skipDiscogs && token ? discogsCoverSource(token) : undefined)));
 
-  const infoTxt = await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8').catch(() => undefined);
   const releaseId = knownReleaseId(tracks, infoTxt);
   // A "(Disc n∕m)" folder: the other discs of the set should be tagged from the same release.
   const ownDisc = discOfFolder(layout.albumFolder);

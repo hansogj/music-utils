@@ -364,6 +364,11 @@ export async function askRenameSummary(layout: AlbumLayout, target: string, oldY
 export const noteYearKept = (layout: AlbumLayout, kept: string, original: string) =>
   noteChange(layout, `year kept: ${kept} (original ${original})`);
 
+// A letter folder the user kept the album under, noted in info.txt's Changeset: the letter
+// check (checkFolderFormat()) leaves the album there from then on.
+export const noteLetterKept = (layout: AlbumLayout, kept: string, expected: string) =>
+  noteChange(layout, `letter kept: ${kept} (expected ${expected})`);
+
 // Renames the album folder and notes it in info.txt's changeset. A folder of that name
 // there already: asks (renameResolvingClash()), which may add a bracket or set one aside.
 export async function renameAlbumFolder(layout: AlbumLayout, newName: string): Promise<void> {

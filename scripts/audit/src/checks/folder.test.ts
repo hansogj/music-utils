@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { CHANGESET_HEADER } from '../info-txt.js';
 import type { AlbumLayout } from '../types.js';
-import { checkFolderFormat } from './folder.js';
+import { checkFolderFormat, keptLetters } from './folder.js';
 
 function layout(overrides: Partial<AlbumLayout> = {}): AlbumLayout {
   return {
@@ -63,6 +64,22 @@ describe('checkFolderFormat', () => {
       const issue = issues.find((i) => i.code === 'WRONG_LETTER_DIR');
       expect(issue).toBeDefined();
       expect(issue!.message).toContain('"F"');
+    });
+
+    it('strips article "Den": Den Flygande Bokrullen under F', () => {
+      const issues = checkFolderFormat(
+        layout({ letterDir: 'F', artistName: 'Den Flygande Bokrullen', albumFolder: '2001 Den Flygande Bokrullen' }),
+      );
+      expect(issues.find((i) => i.code === 'WRONG_LETTER_DIR')).toBeUndefined();
+    });
+
+    it('does not flag a letter the user kept (info.txt Changeset)', () => {
+      const l = layout({ letterDir: 'U', artistName: 'Yezda Urfa', albumFolder: '1976 Sacred Baboon' });
+      const info = `Artist\n\n${CHANGESET_HEADER}\n[2026-12-21 10:00]: letter kept: U (expected Y)\n`;
+      expect(keptLetters(info)).toEqual(new Set(['U']));
+      expect(checkFolderFormat(l, info).find((i) => i.code === 'WRONG_LETTER_DIR')).toBeUndefined();
+      expect(checkFolderFormat(l).find((i) => i.code === 'WRONG_LETTER_DIR')).toBeDefined();
+      expect(keptLetters()).toEqual(new Set());
     });
 
     it('does not flag correct letter for non-article artist', () => {

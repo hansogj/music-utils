@@ -27,6 +27,7 @@ import {
   moveToArtist,
   musicFilesIn,
   noteChange,
+  noteLetterKept,
   noteYearKept,
   pendingFolderRenames,
   planFolderRename,
@@ -86,10 +87,7 @@ const wrongAuxBrackets: ActionsFor = async (_issue, audit) => [
 // ── SEVERE: move artist to correct letter dir ──────────────────────────────
 
 const wrongLetterDir: ActionsFor = async (_issue, { layout }) => {
-  const expected = layout.artistName
-    .replace(/^(the|a|an|los|il|la|el|le)\s+/i, '')
-    .charAt(0)
-    .toUpperCase();
+  const expected = expectedLetter(layout.artistName);
   // Only this album moves, like a Discogs artist change: the artist's other albums are in
   // the scan queue under the old path, and each moves when its own turn comes. An artist
   // folder under the right letter is joined; the old one goes with its last album.
@@ -103,6 +101,11 @@ const wrongLetterDir: ActionsFor = async (_issue, { layout }) => {
     {
       label: `Move "${layout.albumFolder}" to ${target}${joins ? ' (joins the folder there)' : ''}`,
       run: () => moveToArtist(layout, layout.artistName, expected),
+    },
+    // Leaves the album where it is and goes on; noted in info.txt, so later audits don't ask again.
+    {
+      label: `Keep it under "${layout.letterDir}" (noted in info.txt)`,
+      run: () => noteLetterKept(layout, layout.letterDir!, expected),
     },
   ];
 };

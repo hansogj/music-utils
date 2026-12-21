@@ -76,7 +76,7 @@ Every key is optional; anything you omit falls back to the default. Types and ra
   },
   "artist": {
     "sortArticles": false,
-    "articles": ["the", "los", "il", "la", "el", "le"]
+    "articles": ["the", "los", "il", "la", "el", "le", "den"]
   },
   "cover": {
     "filename": "cover.jpg"
