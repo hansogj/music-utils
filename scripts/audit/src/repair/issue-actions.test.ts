@@ -41,6 +41,7 @@ async function tinyJpeg(file: string): Promise<void> {
 const { repairActions } = await import('./issue-actions.js');
 const { pendingFolderRenames, resetRepairSession } = await import('./folder.js');
 const { setPrompt } = await import('./prompt.js');
+const { checkFolderFormat } = await import('../checks/folder.js');
 
 let root: string;
 let layout: AlbumLayout;
@@ -172,6 +173,17 @@ describe('folder name fixes', () => {
     expect(action.label).toBe('Move "1976 Sacred Baboon" to Y/YEZDA URFA (joins the folder there)');
     await action.run();
     expect(layout.albumPath).toBe(path.join(root, 'Y', 'YEZDA URFA', '1976 Sacred Baboon'));
+  });
+
+  it('WRONG_LETTER_DIR [2] keeps the album under its letter, noted in info.txt for the check', async () => {
+    await album('1976 Sacred Baboon', [], { letter: 'U', artist: 'Yezda Urfa' });
+    const [, keep] = await repairActions(issue('WRONG_LETTER_DIR'), auditOf());
+    expect(keep.label).toBe('Keep it under "U" (noted in info.txt)');
+    await keep.run();
+    expect(layout.albumPath).toBe(path.join(root, 'U', 'Yezda Urfa', '1976 Sacred Baboon'));
+    const info = await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8');
+    expect(info).toMatch(/letter kept: U \(expected Y\)/);
+    expect(checkFolderFormat(layout, info).find((i) => i.code === 'WRONG_LETTER_DIR')).toBeUndefined();
   });
 });
 

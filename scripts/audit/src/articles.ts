@@ -16,7 +16,7 @@ export interface ArticleSort {
 
 export const DEFAULT_ARTICLE_SORT: ArticleSort = {
   sortArticles: false,
-  articles: ['the', 'los', 'il', 'la', 'el', 'le'],
+  articles: ['the', 'los', 'il', 'la', 'el', 'le', 'den'],
 };
 
 type ArtistConfig = { artist?: Partial<ArticleSort> };

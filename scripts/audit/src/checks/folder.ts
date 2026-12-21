@@ -1,3 +1,4 @@
+import { splitChangeset } from '../info-txt.js';
 import type { AlbumLayout, Issue } from '../types.js';
 
 // U+2215 DIVISION SLASH — the required disc separator (not regular U+002F SOLIDUS)
@@ -11,19 +12,26 @@ const DISC_CORRECT = /\(Disc \d+∕\d+\)/;
 const AUX_WRONG_BRACKETS = /\{[^}]+\}/;
 
 // Articles stripped when determining expected initial letter for the [A-Z] dir
-const SORT_ARTICLES = /^(the|a|an|los|il|la|el|le)\s+/i;
+const SORT_ARTICLES = /^(the|a|an|los|il|la|el|le|den)\s+/i;
 
 // The letter folder an artist belongs under: "The Doors" → "D".
 export function expectedLetter(artistName: string): string {
   return artistName.replace(SORT_ARTICLES, '').charAt(0).toUpperCase();
 }
 
-export function checkFolderFormat(layout: AlbumLayout): Issue[] {
+// The letter folders the user kept the album under: "letter kept: F (expected D)" lines in
+// info.txt's Changeset (noteLetterKept() in repair/folder.ts).
+export function keptLetters(infoTxt?: string): Set<string> {
+  const entries = infoTxt ? splitChangeset(infoTxt).entries : [];
+  return new Set(entries.flatMap((e) => e.match(/letter kept: (\S+)/)?.[1]?.toUpperCase() ?? []));
+}
+
+export function checkFolderFormat(layout: AlbumLayout, infoTxt?: string): Issue[] {
   const issues: Issue[] = [];
   const { letterDir, artistName, albumFolder } = layout;
 
-  // Check the [A-Z] letter directory matches the artist initial
-  if (letterDir) {
+  // Check the [A-Z] letter directory matches the artist initial, unless the user kept it
+  if (letterDir && !keptLetters(infoTxt).has(letterDir.toUpperCase())) {
     const expected = expectedLetter(artistName);
     const actual = letterDir.toUpperCase();
 
