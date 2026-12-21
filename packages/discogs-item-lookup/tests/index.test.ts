@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import { DiscogsApiError, lookupRelease } from '../src/index';
 
 // Mock environment variables

@@ -1,4 +1,4 @@
-import { DiscogsReleaseResponse as Release, DiscogsMasterResponse as Master } from '../../src/types';
+import { DiscogsMasterResponse as Master, DiscogsReleaseResponse as Release } from '../../src/types';
 
 // The API returns more fields than the lookup reads; the mocks keep them, as on discogs.com.
 type ApiPayload<T> = T & Record<string, unknown>;

@@ -1,14 +1,15 @@
-import * as readline from 'node:readline';
 // Fix: Import 'process' from 'node:process' to provide types for process.stdin, process.stdout, and process.env.
 import * as process from 'node:process';
-import { fetchDiscogs, downloadImage, DISCOGS_API_URL } from './discogs-client';
+import * as readline from 'node:readline';
+
+import { DISCOGS_API_URL, downloadImage, fetchDiscogs } from './discogs-client';
 import type {
   DiscogsCoverOptions,
   DiscogsImage,
-  DiscogsSearchResponse,
-  DiscogsSearchResult,
   DiscogsMasterReleaseResponse,
   DiscogsReleaseResponse,
+  DiscogsSearchResponse,
+  DiscogsSearchResult,
 } from './types';
 
 function promptUser(query: string): Promise<string> {
