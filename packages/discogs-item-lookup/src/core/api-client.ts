@@ -1,5 +1,5 @@
 import { DiscogsApiError } from '../errors';
-import type { DiscogsReleaseResponse, DiscogsMasterResponse } from '../types';
+import type { DiscogsMasterResponse, DiscogsReleaseResponse } from '../types';
 
 const API_BASE_URL = 'https://api.discogs.com';
 
@@ -20,7 +20,7 @@ async function fetchDiscogsAPI<T>(url: string, token: string): Promise<T> {
       if (errorJson.message) {
         errorMessage = errorJson.message;
       }
-    } catch (e) {
+    } catch {
       // Ignore parsing error, use the raw text
     }
     throw new DiscogsApiError(`API request failed to ${url}. Status: ${response.status} - ${errorMessage}`);

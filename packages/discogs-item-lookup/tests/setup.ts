@@ -1,5 +1,6 @@
 import './mocks/mock-localstorage'; // Ensure basic localStorage polyfill is available early
-import { beforeAll, afterEach, afterAll, vi } from 'vitest';
+
+import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 
 // Provide a dummy Discogs token for tests where getToken() is called but the
 // API layer is mocked. Real requests never reach the network here.

@@ -1,12 +1,13 @@
 import { http, HttpResponse } from 'msw';
+
 import {
   mockCreditsRelease,
-  mockSuitePartsRelease,
   mockMaster,
-  mockRelease,
-  mockReleaseWithNumberedArtist,
   mockReissue,
   mockReissueMaster,
+  mockRelease,
+  mockReleaseWithNumberedArtist,
+  mockSuitePartsRelease,
   mockTwoDiscRelease,
 } from './data';
 

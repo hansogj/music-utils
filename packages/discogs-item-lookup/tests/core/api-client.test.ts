@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { fetchRelease, fetchMaster } from '../../src/core/api-client';
+import { describe, expect, it } from 'vitest';
+
+import { fetchMaster, fetchRelease } from '../../src/core/api-client';
 import { DiscogsApiError } from '../../src/errors';
-import { mockRelease, mockMaster } from '../mocks/data';
+import { mockMaster, mockRelease } from '../mocks/data';
 
 describe('api-client', () => {
   const token = 'fake-token';

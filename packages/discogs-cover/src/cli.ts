@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-import * as dotenv from 'dotenv';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 // Fix: Import 'process' from 'node:process' to provide types for process.argv and process.exit.
 import * as process from 'node:process';
+
+import * as dotenv from 'dotenv';
+
 import { discogsMainCover } from './main';
 
 dotenv.config({ quiet: true });

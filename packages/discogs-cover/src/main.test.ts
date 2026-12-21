@@ -1,6 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import * as discogsClient from './discogs-client';
 import * as readline from 'node:readline';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import * as discogsClient from './discogs-client';
 import { discogsMainCover } from './main';
 import type { DiscogsMasterReleaseResponse, DiscogsReleaseResponse, DiscogsSearchResponse } from './types';
 

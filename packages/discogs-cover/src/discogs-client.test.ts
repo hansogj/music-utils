@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fetchDiscogs, downloadImage } from './discogs-client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockSuccessResponse = (data: any) => ({
+import { downloadImage, fetchDiscogs } from './discogs-client';
+
+const mockSuccessResponse = (data: unknown) => ({
   ok: true,
   json: async () => data,
   arrayBuffer: async () => new ArrayBuffer(8),

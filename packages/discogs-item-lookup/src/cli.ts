@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 
-import { Command } from 'commander';
-import { lookupRelease, DiscogsApiError } from './index';
-import pkg from '../package.json' with { type: 'json' };
 // Fix: Import `exit` and `argv` directly from `node:process` to ensure correct types are used.
-import { exit, argv } from 'node:process';
+import { argv, exit } from 'node:process';
+
+import { Command } from 'commander';
+
+import pkg from '../package.json' with { type: 'json' };
+import { DiscogsApiError, lookupRelease } from './index';
 
 const program = new Command();
 

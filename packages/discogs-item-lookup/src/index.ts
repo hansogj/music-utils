@@ -1,8 +1,10 @@
 import 'dotenv/config';
-import { fetchRelease, fetchMaster } from './core/api-client';
-import { parseDiscogsId } from './core/sanitizer';
+
+import { fetchMaster, fetchRelease } from './core/api-client';
 import { getToken } from './core/config';
+import { parseDiscogsId } from './core/sanitizer';
 import { DiscogsApiError } from './errors';
+import type { DiscogsCredit } from './format';
 import {
   cleanArtistName,
   cleanTitleArtists,
@@ -11,13 +13,12 @@ import {
   flattenTracklist,
   joinArtistCredit,
 } from './format';
-import type { DiscogsCredit } from './format';
 import type { DiscogsTrack, LookupResult, LookupTrack } from './types';
 
 // By re-exporting, we make these part of the package's public API.
-export type { LookupResult, LookupTrack } from './types';
 export { DiscogsApiError } from './errors';
 export * from './format';
+export type { LookupResult, LookupTrack } from './types';
 
 /**
  * Fetches and formats comprehensive release data from the Discogs API.

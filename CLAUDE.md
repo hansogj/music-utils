@@ -93,8 +93,9 @@ Test data is synced from `test-data/raw/` to `test-data/copy/` before tests (via
 
 ## `packages/discogs-item-lookup/` and `packages/discogs-cover/`
 
-- **discogs-item-lookup**: `lookupRelease()` (index.ts) fetches a release + master through `core/api-client.ts`; `format.ts` (export `./format`) holds the helpers shared by rip and music-audit: `flattenTracklist()` / `fitTracklist()` (suites), `joinArtistCredit()`, `formatInfoTxt()`, `cleanArtistName()` / `cleanTitleArtists()` / `cleanTracklistArtists()` (Discogs' "(n)": off artist names, and off titles only where a credited artist's own name is in them: "SBB (3) Pamięć" → "SBB Pamięć", "Symphony (2)" stays). Tests live in `tests/` (msw mocks in `tests/mocks`), not next to the source. Precommit: format:check, typecheck, test, build (tsup). No ESLint.
-- **discogs-cover**: `discogsMainCover()` finds and downloads a release's main image; used by music-utils' `covers/photo.ts`. Precommit: format:check, typecheck, test, build. No ESLint, no coverage thresholds in either Discogs package.
+- **discogs-item-lookup**: `lookupRelease()` (index.ts) fetches a release + master through `core/api-client.ts`; `format.ts` (export `./format`) holds the helpers shared by rip and music-audit: `flattenTracklist()` / `fitTracklist()` (suites), `joinArtistCredit()`, `formatInfoTxt()`, `cleanArtistName()` / `cleanTitleArtists()` / `cleanTracklistArtists()` (Discogs' "(n)": off artist names, and off titles only where a credited artist's own name is in them: "SBB (3) Pamięć" → "SBB Pamięć", "Symphony (2)" stays). Tests live in `tests/` (msw mocks in `tests/mocks`), not next to the source.
+- **discogs-cover**: `discogsMainCover()` finds and downloads a release's main image; used by music-utils' `covers/photo.ts`.
+- Both: precommit (= prepack) runs format:check, lint (ESLint flat config as music-audit's: recommended + typescript-eslint + simple-import-sort), typecheck, `test:ci` (vitest with coverage: `src/` minus `cli.ts` / `types.ts`; 90% statements/functions/lines, 85% branches), build (tsup).
 
 ## `scripts/audit/` — music-audit
 
