@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -49,6 +49,12 @@ const RESPONSES: Record<string, unknown> = {
   '/releases/901': { master_id: 35063, tracklist: cdTracks(5, 4, 4) },
   '/releases/902': { master_id: 35063, tracklist: cdTracks(7, 6) },
   '/releases/903': { master_id: 35063, tracklist: cdTracks(8, 5) },
+  // Il Rovescio Della Medaglia - La Bibbia: a 2005 reissue of a master without a year.
+  '/releases/923421': { title: 'La Bibbia', year: 2005, master_id: 345297, tracklist: [] },
+  '/masters/345297': { title: 'La Bibbia', year: 0, main_release: 923421 },
+  '/masters/345297/versions': {
+    versions: [{ released: '1989' }, { released: '1971' }, { released: '2005-03-00' }, { released: '' }],
+  },
 };
 
 function cdTracks(...perDisc: number[]) {
@@ -205,7 +211,13 @@ describe('fetchMaster / resolveReleaseId', () => {
 describe('fetchOriginalYear', () => {
   it('persists results so a later session needs no requests', async () => {
     const first = await fetchOriginalYear('3422683', 'token');
-    expect(first).toEqual({ releaseId: '3422683', year: '1970', releaseYear: '1989', masterId: 1439 });
+    expect(first).toEqual({
+      releaseId: '3422683',
+      year: '1970',
+      yearSource: 'master',
+      releaseYear: '1989',
+      masterId: 1439,
+    });
 
     const cacheFile = path.join(process.env['HOME']!, '.cache', 'music-audit', 'original-years.json');
     expect(JSON.parse(readFileSync(cacheFile, 'utf8'))['3422683'].year).toBe('1970');
@@ -214,6 +226,55 @@ describe('fetchOriginalYear', () => {
     fetchMock.mockClear();
     expect(await fetchOriginalYear('3422683', 'token')).toEqual(first);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fetches an entry cached before yearSource again when it has a master', async () => {
+    const cacheFile = path.join(process.env['HOME']!, '.cache', 'music-audit', 'original-years.json');
+    mkdirSync(path.dirname(cacheFile), { recursive: true });
+    writeFileSync(
+      cacheFile,
+      JSON.stringify({
+        '923421': { releaseId: '923421', year: '2005', releaseYear: '2005', masterId: 345297 },
+        '500': { releaseId: '500', year: '1995', releaseYear: '1995' },
+      }),
+    );
+    expect(await fetchOriginalYear('923421', 'token')).toMatchObject({ year: '1971', yearSource: 'versions' });
+    fetchMock.mockClear();
+    expect(await fetchOriginalYear('500', 'token')).toMatchObject({ year: '1995' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('a master without a year', () => {
+  afterEach(() => {
+    for (const p of ['/releases/923422', '/masters/345298', '/masters/345298/versions']) delete RESPONSES[p];
+  });
+
+  it('takes the earliest version’s year, not the reissue’s', async () => {
+    const release = await fetchRelease('923421', 'token');
+    expect(release).toMatchObject({ year: '1971', yearSource: 'versions', releaseYear: '2005', masterId: 345297 });
+    const versions = fetchMock.mock.calls
+      .map(([url]) => new URL(url as string))
+      .find((u) => u.pathname.endsWith('/versions'));
+    expect(versions?.searchParams.get('sort')).toBe('released');
+  });
+
+  it('does not ask for the versions when the master has a year', async () => {
+    expect(await fetchRelease('3422683', 'token')).toMatchObject({ year: '1970', yearSource: 'master' });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/versions'))).toBe(false);
+  });
+
+  it('falls back to the release’s year when no version has one either', async () => {
+    RESPONSES['/releases/923422'] = { title: 'Reissue', year: 2005, master_id: 345298, tracklist: [] };
+    RESPONSES['/masters/345298'] = { title: 'La Bibbia', year: 0 };
+    RESPONSES['/masters/345298/versions'] = { versions: [{ released: '' }, { released: '0' }] };
+    expect(await fetchRelease('923422', 'token')).toMatchObject({ year: '2005', yearSource: 'release' });
+  });
+
+  it('counts a failed versions request as no year', async () => {
+    RESPONSES['/releases/923422'] = { title: 'Reissue', year: 2005, master_id: 345298, tracklist: [] };
+    RESPONSES['/masters/345298'] = { title: 'La Bibbia', year: 0 };
+    expect(await fetchRelease('923422', 'token')).toMatchObject({ year: '2005', yearSource: 'release' });
   });
 });
 

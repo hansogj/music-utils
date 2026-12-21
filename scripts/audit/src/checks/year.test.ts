@@ -55,6 +55,17 @@ describe('checkOriginalYear', () => {
     expect(issue.suggestion).toBe('Set DATE/ORIGINALDATE to 1970');
   });
 
+  it('names the earliest version as the source when the master has no year', () => {
+    const original = { ...reissue, yearSource: 'versions' as const };
+    const [issue] = checkOriginalYear(layout(), [track({ year: '1989' })], original);
+    expect(issue.message).toBe('Year 1989 is not the original release year 1970 (earliest version of master m1439)');
+  });
+
+  it('does not flag against a reissue’s own year when the master has none', () => {
+    const original = { ...reissue, year: '2005', yearSource: 'release' as const };
+    expect(checkOriginalYear(layout(), [track({ year: '1989' })], original)).toEqual([]);
+  });
+
   it('returns nothing when years already match the original', () => {
     expect(checkOriginalYear(layout('1970 In Rock'), [track({ year: '1970' })], reissue)).toEqual([]);
   });

@@ -170,10 +170,10 @@ const yearNotOriginal: ActionsFor = async (_issue, audit) => {
   };
   return [
     {
-      label: `Check the year against Discogs: ${local} → ${year} (original release)`,
+      label: `Check the year against Discogs: ${local} → ${year} (${audit.originalYear?.yearSource === 'versions' ? 'earliest version' : 'original release'})`,
       run: async () => {
         // The same questions as a Discogs rename: the year [Y/n], then the folder name.
-        if (!(await askYearChange(layout, local, year))) {
+        if (!(await askYearChange(layout, local, year, audit.originalYear))) {
           await retag(local);
           await noteYearKept(layout, local, year);
           return `Year ${local} kept`;

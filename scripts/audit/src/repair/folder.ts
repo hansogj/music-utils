@@ -10,7 +10,7 @@ import { type SiblingDisc, siblingDiscs } from '../disc-siblings.js';
 import { moveAlbumToArtist } from '../folder-move.js';
 import { appendChangeset } from '../info-txt.js';
 import { sanitizeFilename, sanitizeTitle } from '../rename-plan.js';
-import { type AlbumAudit, type AlbumLayout } from '../types.js';
+import { type AlbumAudit, type AlbumLayout, type YearSource } from '../types.js';
 import {
   albumSetKey,
   applyOldYear,
@@ -261,15 +261,52 @@ async function askTitleChange(layout: AlbumLayout, localTitle: string, newTitle:
   return a.title;
 }
 
-// "Discogs year differs …" [Y/n]: the original (master) year. Tags and folder follow the
-// answer; one answer per set.
-export async function askYearChange(layout: AlbumLayout, oldYear: string, newYear: string): Promise<boolean> {
+// Where Discogs' year came from (ReleaseInfo / OriginalYear).
+export interface YearOrigin {
+  yearSource?: YearSource;
+  masterId?: number;
+  releaseId?: string;
+  releaseYear?: string;
+}
+
+// The master has no year of its own: the year is its earliest version's, or the release's.
+const masterWithoutYear = (from?: YearOrigin) =>
+  !!from?.masterId && (from.yearSource === 'versions' || from.yearSource === 'release');
+
+// "Discogs year differs …" [Y/n]: the original (master) year. A master without a year asks
+// [k] keep (Enter, --auto) / [d] Discogs' year instead. Tags and folder follow the answer;
+// one answer per set.
+export async function askYearChange(
+  layout: AlbumLayout,
+  oldYear: string,
+  newYear: string,
+  from?: YearOrigin,
+): Promise<boolean> {
   const a = answersOf(layout);
   if (a.year !== undefined) {
     console.log(chalk.dim(`  Year: ${a.year ? newYear : `${oldYear} kept`} (as for the other disc of this set)`));
     return a.year;
   }
-  a.year = await yesNo(`\n  Discogs year differs from local folder: ${oldYear} → ${newYear} (original release) [Y/n] `);
+  if (!masterWithoutYear(from)) {
+    a.year = await yesNo(
+      `\n  Discogs year differs from local folder: ${oldYear} → ${newYear} (original release) [Y/n] `,
+    );
+    return a.year;
+  }
+  console.log(chalk.yellow(`\n  Discogs year differs from local folder, and master m${from!.masterId} has no year.`));
+  const known = [
+    from!.yearSource === 'versions' ? `Earliest version: ${newYear}` : undefined,
+    from!.releaseId && from!.releaseYear ? `release ${from!.releaseId}: ${from!.releaseYear}` : undefined,
+  ].filter(Boolean);
+  if (known.length > 0) console.log(`    ${known.length > 1 ? `${known[0]} (${known[1]})` : known[0]}`);
+  console.log(`    [k] keep the folder's year ${oldYear} (Enter)   [d] use Discogs' ${newYear}`);
+  let answer: string | undefined;
+  while (answer === undefined) {
+    const said = (await ask(chalk.yellow('  Year [k/d]: '), undefined, 'k')).trim().toLowerCase();
+    if (said === '' || said === 'k' || said === 'd') answer = said || 'k';
+    else console.log(chalk.dim('  Invalid choice.'));
+  }
+  a.year = answer === 'd';
   return a.year;
 }
 
@@ -369,7 +406,10 @@ export interface NameChanges {
 export async function askNameChanges(
   layout: AlbumLayout,
   meta: ReturnType<typeof albumMetaFromLayout>,
-  release: Pick<import('../discogs.js').ReleaseInfo, 'title' | 'year'>,
+  release: Pick<
+    import('../discogs.js').ReleaseInfo,
+    'title' | 'year' | 'yearSource' | 'masterId' | 'releaseId' | 'releaseYear'
+  >,
 ): Promise<NameChanges> {
   // The folder gets the title as a folder name holds it ("Pirates Of The Caribbean - The Curse
   // Of The Black Pearl"); the ALBUM tag keeps Discogs' spelling.
@@ -384,7 +424,7 @@ export async function askNameChanges(
   const yearMismatch = localYear && release.year && localYear !== release.year;
   if (!albumMismatch && !yearMismatch) return { asked: false };
   const title = albumMismatch && (await askTitleChange(layout, localTitle, discogsAlbum));
-  const year = yearMismatch ? await askYearChange(layout, localYear, release.year!) : undefined;
+  const year = yearMismatch ? await askYearChange(layout, localYear, release.year!, release) : undefined;
   return {
     asked: true,
     ...(title ? { album: discogsAlbum } : {}),
