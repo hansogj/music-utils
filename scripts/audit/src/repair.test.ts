@@ -2177,7 +2177,7 @@ describe('repairAlbum — one artist name for folder, tags and info.txt', () => 
     const done = answer([
       [/^ {2}Choice \[1\]/, 'd'],
       [/Release ID/, '8614313'],
-      [/^ {2}Artist \[Enter\/k\/a\/t\/o\]: $/, choice],
+      [/^ {2}Artist \[Enter\/d\/k\/t\/o\]: $/, choice],
       [/Apply renames\?/, 'n'],
       [/./, 'q'], // whatever issue is left
       [/Quit repair\? \[Y\/n\]/, ''],
@@ -2191,8 +2191,8 @@ describe('repairAlbum — one artist name for folder, tags and info.txt', () => 
   };
   const header = async () => (await fs.readFile(path.join(layout.albumPath, 'info.txt'), 'utf8')).split('\n')[0];
 
-  it('shows the three names and takes Discogs’ on Enter, for folder, tags and info.txt', async () => {
-    await tagWith('');
+  it('shows the three names; d takes Discogs’ first artist, for folder, tags and info.txt', async () => {
+    await tagWith('d');
     const out = output.join('\n');
     expect(out).toMatch(
       /Discogs : "David Holland Quartet" {2}\(credits: "David Holland Quartet - Dave Holland, Sam Rivers"\)/,
@@ -2204,6 +2204,15 @@ describe('repairAlbum — one artist name for folder, tags and info.txt', () => 
     expect(await header()).toBe('David Holland Quartet - Sacred Baboon (1976)');
   });
 
+  it('Enter takes all credits when they make a folder name', async () => {
+    await tagWith('');
+    const out = output.join('\n');
+    expect(out).toMatch(/\[Enter\] all credits: "David Holland Quartet - Dave Holland, Sam Rivers"/);
+    expect(out).toMatch(/\[d\] {5}Discogs' first artist: "David Holland Quartet"/);
+    expect(layout.artistName).toBe('David Holland Quartet - Dave Holland, Sam Rivers');
+    expect(await tagsOf()).toMatchObject({ ALBUMARTIST: 'David Holland Quartet - Dave Holland, Sam Rivers' });
+  });
+
   it('k keeps the folder’s name, also for the tags and info.txt', async () => {
     await tagWith('k');
     expect(layout.artistName).toBe('Dave Holland Quartet');
@@ -2211,7 +2220,7 @@ describe('repairAlbum — one artist name for folder, tags and info.txt', () => 
     expect(await header()).toBe('Dave Holland Quartet - Sacred Baboon (1976)');
   });
 
-  it('a takes every credit, joined with "," for folder, tags and info.txt alike', async () => {
+  it('Enter takes every credit, joined with "," for folder, tags and info.txt alike', async () => {
     const { fetchRelease } = await import('./discogs.js');
     vi.mocked(fetchRelease).mockResolvedValueOnce({
       ...holland,
@@ -2222,7 +2231,7 @@ describe('repairAlbum — one artist name for folder, tags and info.txt', () => 
     answer([
       [/^ {2}Choice \[1\]/, 'd'],
       [/Release ID/, '4508999'],
-      [/^ {2}Artist \[Enter\/k\/a\/t\/o\]: $/, 'a'],
+      [/^ {2}Artist \[Enter\/d\/k\/t\/o\]: $/, ''],
       [/Apply renames\?/, 'n'],
       [/./, 'q'],
       [/Quit repair\? \[Y\/n\]/, ''],
@@ -2246,7 +2255,7 @@ describe('repairAlbum — one artist name for folder, tags and info.txt', () => 
     answer([
       [/^ {2}Choice \[1\]/, 'd'],
       [/Release ID/, '4508999'],
-      [/^ {2}Artist \[Enter\/k\/a\/t\/o\]: $/, 'a'],
+      [/^ {2}Artist \[Enter\/d\/k\/t\/o\]: $/, 'a'], // the old key still works
       [/Apply renames\?/, 'n'],
       [/./, 'q'],
       [/Quit repair\? \[Y\/n\]/, ''],
