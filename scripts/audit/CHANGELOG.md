@@ -1,5 +1,15 @@
 # @hansogj/music-audit
 
+## 0.12.0
+
+### Minor Changes
+
+- 20ae37c: Artist names differ: with several credited artists that make a folder name, all credits are the default (Enter and `--auto`), `[d]` Discogs' first artist (`a` still works).
+
+### Patch Changes
+
+- 19d13bb: Piped answers that run out end the repair as a confirmed `q` (folder rename agreed to, session summary, exit 0) instead of "Fatal: readline was closed", or a silent exit at the first prompt.
+
 ## 0.11.0
 
 ### Minor Changes
