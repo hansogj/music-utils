@@ -100,7 +100,7 @@ afterAll(() => fs.rm(TINY_JPEG, { force: true }));
 
 const { auditAlbum } = await import('./audit-album.js');
 const { formatSummary, repairAlbum, resetRepairSession, setPrompt, splitArtistBrackets } = await import('./repair.js');
-const { CTRL_C } = await import('./repair/prompt.js');
+const { CTRL_C, INPUT_ENDED } = await import('./repair/prompt.js');
 type RepairEvent = import('./repair.js').RepairEvent;
 
 let root: string;
@@ -654,6 +654,15 @@ describe('repairAlbum — quit at any prompt', () => {
     expect(await repairAlbum(audit, ctx())).toBe('quit');
     done();
     expect(output.join('\n')).toMatch(/Repair aborted\./);
+    expect(events.map((e) => [e.issue, e.action])).toEqual([['QUIT', 'quit']]);
+  });
+
+  it('input running out (piped answers) quits without asking', async () => {
+    const audit = withSearchHit(await scan());
+    const done = answer([[/^ {2}Choice \[1\]/, INPUT_ENDED]]);
+    expect(await repairAlbum(audit, ctx())).toBe('quit');
+    done();
+    expect(output.join('\n')).toMatch(/Input ended: repair stopped\./);
     expect(events.map((e) => [e.issue, e.action])).toEqual([['QUIT', 'quit']]);
   });
 

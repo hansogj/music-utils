@@ -17,6 +17,15 @@ export function closeRl() {
 // The answer a prompt gives for Ctrl+C (tests answer it too).
 export const CTRL_C = '\u0003';
 
+// The answer a prompt gives when its input has ended (piped answers ran out): ask() then
+// ends the run as a confirmed q does.
+export const INPUT_ENDED = '\u0004';
+
+// stdin ended or readline closed by it ("readline was closed" from question()).
+const inputGone = (input?: readline.Interface) =>
+  process.stdin.readableEnded || (input as { closed?: boolean } | undefined)?.closed === true;
+const isClosedError = (err: unknown) => (err as { code?: string })?.code === 'ERR_USE_AFTER_CLOSE';
+
 // The question waiting for an answer: Ctrl+C aborts it.
 let pending: AbortController | undefined;
 
@@ -38,17 +47,25 @@ function abortRun(): never {
 // `prefill` is typed into the input line for the user to edit.
 export let prompt = async (q: string, prefill?: string): Promise<string> => {
   rl ??= openRl();
+  if (inputGone(rl)) return INPUT_ENDED;
   const abort = new AbortController();
   pending = abort;
-  const answer = rl.question(q, { signal: abort.signal });
-  if (prefill) rl.write(prefill);
+  const input = rl;
+  let onClose = () => {};
+  // A question pending when input ends never settles: answer it from the close.
+  const closed = new Promise<string>((resolve) => (onClose = () => resolve(INPUT_ENDED)));
+  input.once('close', onClose);
   try {
-    return await answer;
+    const answer = input.question(q, { signal: abort.signal });
+    if (prefill) input.write(prefill);
+    return await Promise.race([answer, closed]);
   } catch (err) {
+    if (isClosedError(err)) return INPUT_ENDED;
     if (!abort.signal.aborted) throw err;
-    rl.write(null, { ctrl: true, name: 'u' }); // drop what was typed
+    input.write(null, { ctrl: true, name: 'u' }); // drop what was typed
     return CTRL_C;
   } finally {
+    input.off('close', onClose);
     pending = undefined;
   }
 };
@@ -60,12 +77,15 @@ let promptLines = (): Promise<string[]> => {
   const input = rl;
   return new Promise((resolve) => {
     const lines: string[] = [];
-    const onLine = (line: string) => {
-      if (line.trim()) return void lines.push(line);
+    if (inputGone(input)) return resolve(lines);
+    const done = () => {
       input.off('line', onLine);
+      input.off('close', done);
       resolve(lines);
     };
+    const onLine = (line: string) => (line.trim() ? void lines.push(line) : done());
     input.on('line', onLine);
+    input.on('close', done); // input ended before the empty line
   });
 };
 
@@ -147,6 +167,7 @@ export async function ask(q: string, prefill?: string, auto?: string): Promise<s
   }
   while (true) {
     const raw = await prompt(q, prefill);
+    if (raw === INPUT_ENDED) inputEnded();
     if (!restartable) {
       if (raw === CTRL_C) abortRun(); // no album to finish
       return raw.trim();
@@ -156,8 +177,18 @@ export async function ask(q: string, prefill?: string, auto?: string): Promise<s
     if (raw !== CTRL_C && answer.toLowerCase() !== 'q') return answer;
     // Guards a stray q; Ctrl+C here quits at once.
     const sure = await prompt('  Quit repair? [Y/n] ');
+    if (sure === INPUT_ENDED) inputEnded();
     if (sure === CTRL_C || sure.trim().toLowerCase() !== 'n') throw new QuitSignal();
   }
+}
+
+// No more answers (piped input ran out): in an album, as a confirmed q (the folder rename
+// agreed to runs, then the summary); elsewhere the run ends.
+function inputEnded(): never {
+  console.log(chalk.dim('\n  Input ended: repair stopped.'));
+  if (restartable) throw new QuitSignal();
+  closeRl();
+  process.exit(0);
 }
 
 export class BackSignal extends Error {
