@@ -163,7 +163,8 @@ scripts/audit/src/
                     setPrompt(), resetRepairSession(), splitArtistBrackets(), formatSummary(), AuditStream
   repair/
     prompt.ts         — ask() (while setRestartable(true): o → RestartSignal, q / Ctrl+C → "Quit repair? [Y/n]" →
-                        QuitSignal; both PromptSignals; Ctrl+C with no prompt waiting exits 130), askLines(),
+                        QuitSignal; both PromptSignals; Ctrl+C with no prompt waiting exits 130; input ended (piped answers ran out,
+                        INPUT_ENDED) → QuitSignal unasked, outside an album exit 0), askLines(),
                         setPrompt() for tests, BackSignal (Esc → action menu), closeRl(); withAuto() (--auto:
                         a prompt that passes ask() its sure answer gets it, printed "(auto)")
     release-picker.ts — pickRelease() (raw-mode list), parseReleaseRef(), yearLabel()
