@@ -194,18 +194,18 @@ Track numbers follow the files. `--auto` takes the pairing unasked when every ro
 
   ```
     Artist names differ:
-      Discogs : "David Holland Quartet"  (credits: "David Holland Quartet - Dave Holland, Sam Rivers, …")
+      Discogs : "David Holland Quartet"  (credits: "David Holland Quartet - Dave Holland, Sam Rivers")
       folder  : "Dave Holland Quartet"
       tags    : "Dave Holland"
     One name for the artist folder, the ARTIST/ALBUMARTIST tags and info.txt:
-      [Enter] Discogs: "David Holland Quartet"
+      [Enter] all credits: "David Holland Quartet - Dave Holland, Sam Rivers"
+      [d]     Discogs' first artist: "David Holland Quartet"
       [k]     keep the folder's: "Dave Holland Quartet"
-      [a]     all credits: "David Holland Quartet - Dave Holland, Sam Rivers, …"
       [t]     type a name
       [o]     start album over
   ```
 
-  `[a]` is offered when Discogs credits several artists (up to 3, and 60 characters at most: a longer name is no use as a folder), joined as Discogs shows them, except that a `/` between two credits becomes `, ` (`Patrick Woodroffe, Dave Greenslade`), the same in folder, tags and `info.txt`. `[t]` types a name, starting from Discogs'. Names that differ only in punctuation or a leading article (folder `Don Rendell - Ian Carr Quintet`, Discogs `The Don Rendell / Ian Carr Quintet`) are the same artist: the folder's name is kept and not asked about. A `/` inside a chosen name stays in the tags and becomes `-` in the folder (`AC/DC` → `AC - DC`); the artist check takes the one for the other. The artist folder then follows the choice without another question; the other disc folders of a set get the same answer. The folder's own brackets go to the tags too (`Dionysos [Canada]`), so same-named artists stay apart in a player as they do in the folders
+  All credits are the default (Enter, and `--auto`) when Discogs credits several artists (up to 3, and 60 characters at most: a longer name is no use as a folder), with `[d]` for Discogs' first artist (`a` still takes all credits); otherwise Enter is Discogs' first artist. All credits are joined as Discogs shows them, except that a `/` between two credits becomes `, ` (`Patrick Woodroffe, Dave Greenslade`), the same in folder, tags and `info.txt`. `[t]` types a name, starting from Discogs'. Names that differ only in punctuation or a leading article (folder `Don Rendell - Ian Carr Quintet`, Discogs `The Don Rendell / Ian Carr Quintet`) are the same artist: the folder's name is kept and not asked about. A `/` inside a chosen name stays in the tags and becomes `-` in the folder (`AC/DC` → `AC - DC`); the artist check takes the one for the other. The artist folder then follows the choice without another question; the other disc folders of a set get the same answer. The folder's own brackets go to the tags too (`Dionysos [Canada]`), so same-named artists stay apart in a player as they do in the folders
 
 - **Folder/artist rename** — detects when Discogs artist or album title differs from local folder names. The album title and the year are asked apart: `Discogs album name differs from local folder: "Dopo Il Buio" → "Dopo Il Buio La Luce" [Y/n]`, then the year (`[Y/n]`), then the folder name they lead to (see above), so either can change without the other. The artist folder follows the chosen artist unasked. When the artist differs, only this album moves into the new artist folder (created, or joined when it exists): the old artist folder may hold other albums credited to the old name, and they stay. When it has no albums left, its other files (`cover.jpg`) follow and the empty folder is removed (NAS metadata such as `@eaDir` doesn't count). The artist folder's own brackets (`Dionysos [Canada]`, telling same-named artists apart where Discogs says `Dionysos (3)`) aren't compared and are kept in a new artist name. Folder and file names get the title as an SMB share can hold it: `/`, `\` and `:` become `-`, `* ? " < > |` are dropped, and an album or track title loses trailing dots (`Pirates Of The Caribbean: The Curse Of The Black Pearl` → `2003 Pirates Of The Caribbean - The Curse Of The Black Pearl`, `Dexter Calling . . .` → `1961 Dexter Calling`; artist names keep theirs: `I.P.A.`); the tags keep Discogs' spelling. A difference in case only (`Speed of Love` / `Speed Of Love`) isn't offered as an album rename, and a case-only rename works on SMB shares
 - **Name/tag sync** — rename file to match tag, or update tag to match filename

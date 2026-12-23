@@ -229,18 +229,26 @@ export async function chooseArtist(
   if (tagged && normName(tagged) !== normName(folder) && normName(tagged) !== normName(discogs))
     console.log(`    tags    : "${fullTag}"`);
   console.log(chalk.dim('  One name for the artist folder, the ARTIST/ALBUMARTIST tags and info.txt:'));
-  console.log(`    [Enter] Discogs: "${discogs}${brackets}"`);
+  // Several credited artists that make a folder name: all credits are the default (Enter,
+  // --auto), Discogs' first artist [d].
+  if (credit) {
+    console.log(`    [Enter] all credits: "${credit}${brackets}"`);
+    console.log(`    [d]     Discogs' first artist: "${discogs}${brackets}"`);
+  } else {
+    console.log(`    [Enter] Discogs: "${discogs}${brackets}"`);
+    if (fullCredit) console.log(chalk.dim(`    (all credits: too long for a folder name)`));
+  }
   console.log(`    [k]     keep the folder's: "${layout.artistName}"`);
-  if (credit) console.log(`    [a]     all credits: "${credit}${brackets}"`);
-  else if (fullCredit) console.log(chalk.dim(`    (all credits: too long for a folder name)`));
   console.log(`    [t]     type a name`);
   console.log(`    [o]     start album over`);
   let chosen: string | undefined;
   while (chosen === undefined) {
-    const answer = (await ask(`  Artist [Enter/k${credit ? '/a' : ''}/t/o]: `, undefined, '')).toLowerCase();
-    if (answer === '') chosen = discogs;
+    const answer = (await ask(`  Artist [Enter${credit ? '/d' : ''}/k/t/o]: `, undefined, '')).toLowerCase();
+    if (answer === '') chosen = credit ?? discogs;
+    else if (answer === 'd' && credit) chosen = discogs;
     else if (answer === 'k') chosen = folder;
-    else if (answer === 'a' && credit) chosen = credit;
+    else if (answer === 'a' && credit)
+      chosen = credit; // the old key for all credits
     else if (answer === 't') chosen = (await ask('    Artist: ', discogs)).trim() || undefined;
     else console.log(chalk.dim('  Invalid choice.'));
   }
