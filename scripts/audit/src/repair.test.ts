@@ -1093,12 +1093,36 @@ describe('repairAlbum — one disc of an album split into disc folders', () => {
     const done = answer([
       [/^ {2}Choice \[1\]/, ''],
       [/Release ID \[enter ID\]/, '8270054'],
-      [/Disc 2∕2 starts at release track \(1–15\)/, ''], // no answer → skip
+      [/Disc 2∕2 starts at release track \(1–15\) {3}\[s\] Skip {3}\[o\] Start album over/, '20'], // out of range → ask again
+      [/Disc 2∕2 starts at release track \(1–15\)/, 's'], // skip
       [/\[r\] Retry/, ''],
     ]);
     expect(await repairAlbum(audit, disc2Ctx())).toBe('next');
     done();
     expect(output.join('\n')).toMatch(/neither the titles nor the other disc folders tell where Disc 2∕2 starts/);
+    expect(output.join('\n')).toMatch(/Not a track from 1 to 15/);
+    expect(await readFake(path.join(disc2.albumPath, '01 - Your Move.mp3'))).toEqual({});
+  });
+
+  it('o at the disc start prompt starts the album over', async () => {
+    await fs.rm(path.join(root, 'Y', 'Yes', '1973 Yessongs (Disc 1∕2)'), { recursive: true });
+    for (const name of await fs.readdir(disc2.albumPath)) await fs.writeFile(path.join(disc2.albumPath, name), '{}');
+    const { fetchRelease } = await import('./discogs.js');
+    vi.mocked(fetchRelease).mockResolvedValueOnce(YESSONGS_RELEASE).mockResolvedValueOnce(YESSONGS_RELEASE);
+    const audit = await auditAlbum(disc2, { skipDiscogs: true });
+    audit.tracks = audit.tracks.map((t) => ({ ...t, parsedName: undefined }));
+    const done = answer([
+      [/^ {2}Choice \[1\]/, ''],
+      [/Release ID \[enter ID\]/, '8270054'],
+      [/Disc 2∕2 starts at release track/, 'o'], // regret
+      [/^ {2}Choice \[1\]/, ''], // the album from the top
+      [/Release ID \[enter ID\]/, '8270054'],
+      [/Disc 2∕2 starts at release track/, ''], // Enter skips as s does
+      [/\[r\] Retry/, ''],
+    ]);
+    expect(await repairAlbum(audit, disc2Ctx())).toBe('next');
+    done();
+    expect(output.join('\n')).toMatch(/Starting this album over/);
     expect(await readFake(path.join(disc2.albumPath, '01 - Your Move.mp3'))).toEqual({});
   });
 });
