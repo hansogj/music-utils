@@ -153,9 +153,20 @@ async function chooseDiscSlice(
         ? 'n'
         : (await ask('  [Enter] OK   [n] Start at another track   [o] Start album over: ')).trim().toLowerCase();
     if (again !== 'n') return slice;
-    const n = parseInt(await ask(`  ${disc} starts at release track (1–${slice.total}): `), 10);
-    if (!(n >= 1 && n <= slice.total)) {
+    const answer = (
+      await ask(`  ${disc} starts at release track (1–${slice.total})   [s] Skip   [o] Start album over: `)
+    )
+      .trim()
+      .toLowerCase();
+    // s / Enter: skip the Discogs tagging (unknown split) or back to the OK menu.
+    if (answer === '' || answer === 's') {
       if (slice.method === 'unknown') return undefined;
+      continue;
+    }
+    const n = parseInt(answer, 10);
+    if (!(n >= 1 && n <= slice.total)) {
+      // Unknown split: the loop asks the start track again; else back to the OK menu.
+      console.log(chalk.yellow(`  Not a track from 1 to ${slice.total}.`));
       continue;
     }
     slice = windowAt(numbered, n - 1, ctx);
