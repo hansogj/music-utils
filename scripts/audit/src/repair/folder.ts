@@ -182,15 +182,18 @@ export function resetRepairSession(): void {
   artistAnswers.clear();
 }
 
-// "[a] all credits" only while it makes a usable folder name: not "The Don Rendell / Ian Carr
-// Quintet With Michael Garrick • Dave Green • … & Don Rendell Quartet, …" (150 characters).
-const MAX_CREDIT_LENGTH = 60;
-const MAX_CREDIT_NAMES = 3;
+// All credits are offered while they fit a folder name: 255 bytes (ext4, a Synology share),
+// the folder's brackets included. Any number of names ("Jan Garbarek, Bobo Stenson, …").
+const MAX_FOLDER_NAME_BYTES = 255;
+
+function fitsFolderName(name: string): boolean {
+  return Buffer.byteLength(sanitizeFilename(name), 'utf8') <= MAX_FOLDER_NAME_BYTES;
+}
 
 // One artist name for the album's folder, its ARTIST/ALBUMARTIST tags and info.txt's
 // header. Asked when the folder, Discogs' first credited artist and the tags don't all
-// agree: Enter takes Discogs' (as Discogs is the source of the tags), k the folder's, a every
-// credited artist (only when there are several, and the result is short), t a name typed in.
+// agree: Enter takes every credited artist (when there are several and they fit a folder
+// name), else Discogs' first (d); k the folder's, t a name typed in.
 // Names that differ only in punctuation or a leading article ("Don Rendell - Ian Carr Quintet"
 // for Discogs' "The Don Rendell / Ian Carr Quintet") agree: the folder's name is kept.
 // Returns the name without the folder's own brackets ("Dionysos" for "Dionysos [Canada]");
@@ -219,10 +222,7 @@ export async function chooseArtist(
   }
 
   const fullCredit = release.artistCredit;
-  const credit =
-    fullCredit && fullCredit.length <= MAX_CREDIT_LENGTH && (release.artists?.length ?? 0) <= MAX_CREDIT_NAMES
-      ? fullCredit
-      : undefined;
+  const credit = fullCredit && fitsFolderName(`${fullCredit}${brackets}`) ? fullCredit : undefined;
   console.log(chalk.yellow('\n  Artist names differ:'));
   console.log(`    Discogs : "${discogs}"${fullCredit ? chalk.dim(`  (credits: "${fullCredit}")`) : ''}`);
   console.log(`    folder  : "${layout.artistName}"`);
