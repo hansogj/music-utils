@@ -2338,12 +2338,35 @@ describe('repairAlbum — one artist name for folder, tags and info.txt', () => 
     expect(await tagsOf()).toMatchObject({ ALBUMARTIST: 'Don Rendell - Ian Carr Quintet' });
   });
 
-  it('offers no [a] when all credits make too long a name; t types one', async () => {
+  it('Enter takes all credits however many names, while they fit a folder name', async () => {
     const { fetchRelease } = await import('./discogs.js');
+    const credit = 'Jan Garbarek, Bobo Stenson, Terje Rypdal, Arild Andersen, Jon Christensen';
     vi.mocked(fetchRelease).mockResolvedValueOnce({
       ...holland,
-      artists: ['The Don Rendell / Ian Carr Quintet', 'Michael Garrick', 'Dave Green', 'Trevor Tomkins'],
-      artistCredit: 'The Don Rendell / Ian Carr Quintet With Michael Garrick • Dave Green • Trevor Tomkins',
+      artists: ['Jan Garbarek', 'Bobo Stenson', 'Terje Rypdal', 'Arild Andersen', 'Jon Christensen'],
+      artistCredit: credit,
+    });
+    const audit = await scan();
+    answer([
+      [/^ {2}Choice \[1\]/, 'd'],
+      [/Release ID/, '1'],
+      [/^ {2}Artist \[Enter\/d\/k\/t\/o\]: $/, ''],
+      [/Apply renames\?/, 'n'],
+      [/./, 'q'],
+      [/Quit repair\? \[Y\/n\]/, ''],
+    ]);
+    await repairAlbum(audit, ctx());
+    expect(output.join('\n')).toMatch(/\[Enter\] all credits: "Jan Garbarek, Bobo Stenson, /);
+    expect(await tagsOf()).toMatchObject({ ALBUMARTIST: credit });
+  });
+
+  it('offers no all credits past 255 bytes; t types one', async () => {
+    const { fetchRelease } = await import('./discogs.js');
+    const others = Array.from({ length: 20 }, (_, i) => `Session Musician Number ${i + 1}`);
+    vi.mocked(fetchRelease).mockResolvedValueOnce({
+      ...holland,
+      artists: ['The Don Rendell / Ian Carr Quintet', ...others],
+      artistCredit: ['The Don Rendell / Ian Carr Quintet', ...others].join(', '),
     });
     const audit = await scan();
     answer([
