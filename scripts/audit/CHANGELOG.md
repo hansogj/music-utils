@@ -1,5 +1,12 @@
 # @hansogj/music-audit
 
+## 0.12.1
+
+### Patch Changes
+
+- 7d9e1b6: All credits are offered as the artist name (and the Enter / `--auto` default) however many artists Discogs credits, as long as they fit a folder name (255 bytes), instead of only up to 3 names and 60 characters.
+- c272d14: The disc start prompt ("Disc 3∕3 starts at release track (1–20)") shows `[s] Skip` and `[o] Start album over`; a number outside the release asks again instead of skipping silently.
+
 ## 0.12.0
 
 ### Minor Changes
